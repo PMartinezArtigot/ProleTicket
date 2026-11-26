@@ -3,6 +3,8 @@ import "dotenv/config";
 import express from "express";
 import helmet from "helmet";
 import pg from "pg";
+import cookieParser from "cookie-parser";
+import { createAuthRouter } from "./auth/auth.js";
 
 const { Pool } = pg;
 
@@ -38,3 +40,7 @@ app.listen(port, "127.0.0.1", () => {
     `ProleTicket API running on http://localhost:${port}`
   );
 });
+
+
+app.use(cookieParser());
+app.use("/api/auth", createAuthRouter(pool));
