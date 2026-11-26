@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.4",
+    "viem": "^2.58.6",
+    "wagmi": "^2.19.5"
+  }
+}

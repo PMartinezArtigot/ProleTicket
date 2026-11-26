@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from "react";
 import { useAccount, useSignMessage } from "wagmi";
+import AdminPanel from "./AdminPanel";
 
 interface AuthenticatedUser {
   userId: string;
@@ -10,30 +11,72 @@ interface AuthenticatedUser {
   expiresAt: string;
 }
 
+interface AuthenticationResponse {
+  user: AuthenticatedUser;
+}
+
+interface ChallengeResponse {
+  message: string;
+  expiresAt: string;
+}
+
+// Send an authentication POST request.
 async function request<T>(
   path: string,
   body: object
 ): Promise<T> {
   const response = await fetch(path, {
     method: "POST",
-    credentials: "same-origin",
     headers: {
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
     },
+    credentials: "same-origin",
     body: JSON.stringify(body),
   });
 
-  const data = await response.json();
+  const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(data.error ?? "Request failed");
+    throw new Error(
+      data?.error ?? `HTTP ${response.status}`
+    );
+  }
+
+  if (data === null) {
+    throw new Error("Invalid API response");
   }
 
   return data as T;
 }
 
+// Retrieve the current authenticated session.
+async function getCurrentUser(
+  signal?: AbortSignal
+): Promise<AuthenticatedUser | null> {
+  const response = await fetch("/api/auth/me", {
+    credentials: "same-origin",
+    cache: "no-store",
+    signal,
+  });
+
+  if (response.status === 401) {
+    return null;
+  }
+
+  if (!response.ok) {
+    throw new Error("Unable to retrieve session");
+  }
+
+  const data: AuthenticationResponse =
+    await response.json();
+
+  return data.user;
+}
+
 export default function Authentication() {
-  const { address, chainId, isConnected } = useAccount();
+  const { address, chainId, isConnected } =
+    useAccount();
+
   const { signMessageAsync } = useSignMessage();
 
   const [user, setUser] =
@@ -43,57 +86,55 @@ export default function Authentication() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const supportedNetwork =
+  // Only accept the supported development networks.
+  const supportedChain =
     chainId === 31337 || chainId === 421614;
 
+  // Verify that the connected wallet matches the session.
   const matchingWallet =
     isConnected &&
     user !== null &&
-    user.address.toLowerCase() === address?.toLowerCase() &&
-    user.chainId === chainId;
+    address !== undefined &&
+    address.toLowerCase() ===
+      user.address.toLowerCase() &&
+    chainId === user.chainId;
 
-  // Restore an existing session after a page refresh.
+  // Restore an existing session on page load.
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
-    async function restoreSession() {
-      try {
-        const response = await fetch("/api/auth/me", {
-          credentials: "same-origin"
-        });
-
-        if (response.status === 401) {
-          if (active) setUser(null);
-          return;
+    void getCurrentUser(controller.signal)
+      .then((currentUser) => {
+        if (!controller.signal.aborted) {
+          setUser(currentUser);
         }
-
-        if (!response.ok) {
-          throw new Error("Unable to retrieve session");
-        }
-
-        const data = await response.json();
-
-        if (active) setUser(data.user);
-      } catch (err) {
-        if (active) {
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) {
           setError(
-            err instanceof Error ? err.message : "Session error"
+            err instanceof Error
+              ? err.message
+              : "Unable to retrieve session"
           );
         }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
 
-    void restoreSession();
-
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, []);
 
+  // Authenticate using Sign-In with Ethereum.
   async function signIn() {
-    if (!address || !supportedNetwork) {
+    if (
+      !isConnected ||
+      !address ||
+      !supportedChain ||
+      busy
+    ) {
       return;
     }
 
@@ -101,22 +142,29 @@ export default function Authentication() {
     setError("");
 
     try {
-      const challenge = await request<{ message: string }>(
+      // Request a single-use SIWE challenge.
+      const challenge = await request<ChallengeResponse>(
         "/api/auth/nonce",
-        { address, chainId }
+        {
+          address,
+          chainId,
+        }
       );
 
+      // Request a wallet signature through MetaMask.
       const signature = await signMessageAsync({
         account: address,
         message: challenge.message,
       });
 
-      const result = await request<{
-        user: AuthenticatedUser
-      }>(
-        "/api/auth/verify",
-        { signature }
-      );
+      // Verify the signature and establish a session.
+      const result =
+        await request<AuthenticationResponse>(
+          "/api/auth/verify",
+          {
+            signature,
+          }
+        );
 
       setUser(result.user);
     } catch (err) {
@@ -130,21 +178,52 @@ export default function Authentication() {
     }
   }
 
+  // Terminate the current authenticated session.
   async function signOut() {
+    if (busy) {
+      return;
+    }
+
     setBusy(true);
     setError("");
 
     try {
-      await request("/api/auth/logout", {});
+      await request<{ success: boolean }>(
+        "/api/auth/logout",
+        {}
+      );
+
       setUser(null);
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Sign-out failed"
+          : "Logout failed"
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  // Retrieve current permissions after administrative changes.
+  async function refreshUser(): Promise<void> {
+    try {
+      const currentUser = await getCurrentUser();
+
+      setUser(currentUser);
+    } catch (err) {
+      // Do not continue displaying privileged controls
+      // when the current permissions cannot be verified.
+      setUser(null);
+
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Unable to refresh session";
+
+      setError(message);
+
+      throw err;
     }
   }
 
@@ -153,56 +232,108 @@ export default function Authentication() {
       <h2>User authentication</h2>
 
       {loading ? (
-        <p>Checking session...</p>
+        <p>Checking authentication status...</p>
       ) : user ? (
-        <div>
-          <p>Status: Authenticated session</p>
+        <>
+          <p>
+            <strong>Status:</strong>{" "}
+            Authenticated session
+          </p>
 
-          <p>User ID: {user.userId}</p>
+          <p>
+            <strong>User ID:</strong>{" "}
+            {user.userId}
+          </p>
 
-          <p>Authenticated wallet: {user.address}</p>
+          <p>
+            <strong>Authenticated wallet:</strong>{" "}
+            {user.address}
+          </p>
 
-          <p>Roles: {user.roles.join(", ")}</p>
+          <p>
+            <strong>Roles:</strong>{" "}
+            {user.roles.join(", ")}
+          </p>
 
-          <p>Session network: {user.chainId}</p>
+          <p>
+            <strong>Session network:</strong>{" "}
+            {user.chainId}
+          </p>
+
+          <p>
+            <strong>Session expires:</strong>{" "}
+            {new Date(
+              user.expiresAt
+            ).toLocaleString()}
+          </p>
 
           {!matchingWallet && (
-            <p>
-              Your connected wallet or network has changed.
-              Sign out and authenticate again before continuing.
+            <p role="alert">
+              The connected wallet or network does
+              not match the authenticated session.
+              Sign out and authenticate again.
             </p>
           )}
 
-          <button disabled={busy} onClick={signOut}>
-            Sign out
+          <button
+            onClick={signOut}
+            disabled={busy}
+          >
+            {busy ? "Signing out..." : "Sign out"}
           </button>
-        </div>
+
+          {matchingWallet &&
+            !busy &&
+            user.roles.includes("ADMINISTRATOR") && (
+              <>
+                <hr />
+
+                <AdminPanel
+                  currentUserId={user.userId}
+                  onRolesChanged={refreshUser}
+                />
+              </>
+            )}
+        </>
       ) : (
-        <div>
-          <p>Status: Not authenticated</p>
+        <>
+          <p>
+            <strong>Status:</strong>{" "}
+            Not authenticated
+          </p>
 
           {!isConnected && (
-            <p>Connect your wallet before signing in.</p>
+            <p>
+              Connect your blockchain wallet
+              before authenticating.
+            </p>
           )}
 
-          {isConnected && !supportedNetwork && (
-            <p>Please select a supported test network.</p>
+          {isConnected && !supportedChain && (
+            <p role="alert">
+              Switch to Hardhat or Arbitrum Sepolia
+              before authenticating.
+            </p>
           )}
 
           <button
+            onClick={signIn}
             disabled={
               !isConnected ||
-              !supportedNetwork ||
+              !supportedChain ||
               busy
             }
-            onClick={signIn}
           >
-            {busy ? "Authenticating..." : "Sign in with Ethereum"}
+            {busy
+              ? "Authenticating..."
+              : "Sign in with Ethereum"}
           </button>
-        </div>
+        </>
       )}
 
       {error && <p role="alert">{error}</p>}
     </section>
   );
 }
+
+export { Authentication };
