@@ -1,7 +1,9 @@
 
 import { useEffect, useState } from "react";
 import { useAccount, useSignMessage } from "wagmi";
+
 import AdminPanel from "./AdminPanel";
+import UserProfile from "./UserProfile";
 
 interface AuthenticatedUser {
   userId: string;
@@ -23,7 +25,7 @@ interface ChallengeResponse {
 // Send an authentication POST request.
 async function request<T>(
   path: string,
-  body: object
+  body: object,
 ): Promise<T> {
   const response = await fetch(path, {
     method: "POST",
@@ -38,7 +40,7 @@ async function request<T>(
 
   if (!response.ok) {
     throw new Error(
-      data?.error ?? `HTTP ${response.status}`
+      data?.error ?? `HTTP ${response.status}`,
     );
   }
 
@@ -51,7 +53,7 @@ async function request<T>(
 
 // Retrieve the current authenticated session.
 async function getCurrentUser(
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<AuthenticatedUser | null> {
   const response = await fetch("/api/auth/me", {
     credentials: "same-origin",
@@ -86,11 +88,12 @@ export default function Authentication() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  // Only accept the supported development networks.
+  // Only accept supported development networks.
   const supportedChain =
     chainId === 31337 || chainId === 421614;
 
-  // Verify that the connected wallet matches the session.
+  // Verify that the connected wallet matches
+  // the authenticated session.
   const matchingWallet =
     isConnected &&
     user !== null &&
@@ -114,7 +117,7 @@ export default function Authentication() {
           setError(
             err instanceof Error
               ? err.message
-              : "Unable to retrieve session"
+              : "Unable to retrieve session",
           );
         }
       })
@@ -143,13 +146,14 @@ export default function Authentication() {
 
     try {
       // Request a single-use SIWE challenge.
-      const challenge = await request<ChallengeResponse>(
-        "/api/auth/nonce",
-        {
-          address,
-          chainId,
-        }
-      );
+      const challenge =
+        await request<ChallengeResponse>(
+          "/api/auth/nonce",
+          {
+            address,
+            chainId,
+          },
+        );
 
       // Request a wallet signature through MetaMask.
       const signature = await signMessageAsync({
@@ -163,7 +167,7 @@ export default function Authentication() {
           "/api/auth/verify",
           {
             signature,
-          }
+          },
         );
 
       setUser(result.user);
@@ -171,7 +175,7 @@ export default function Authentication() {
       setError(
         err instanceof Error
           ? err.message
-          : "Authentication failed"
+          : "Authentication failed",
       );
     } finally {
       setBusy(false);
@@ -190,7 +194,7 @@ export default function Authentication() {
     try {
       await request<{ success: boolean }>(
         "/api/auth/logout",
-        {}
+        {},
       );
 
       setUser(null);
@@ -198,22 +202,23 @@ export default function Authentication() {
       setError(
         err instanceof Error
           ? err.message
-          : "Logout failed"
+          : "Logout failed",
       );
     } finally {
       setBusy(false);
     }
   }
 
-  // Retrieve current permissions after administrative changes.
+  // Retrieve current permissions after
+  // administrative changes.
   async function refreshUser(): Promise<void> {
     try {
       const currentUser = await getCurrentUser();
 
       setUser(currentUser);
     } catch (err) {
-      // Do not continue displaying privileged controls
-      // when the current permissions cannot be verified.
+      // Hide privileged controls when the
+      // current session cannot be verified.
       setUser(null);
 
       const message =
@@ -263,7 +268,7 @@ export default function Authentication() {
           <p>
             <strong>Session expires:</strong>{" "}
             {new Date(
-              user.expiresAt
+              user.expiresAt,
             ).toLocaleString()}
           </p>
 
@@ -282,6 +287,19 @@ export default function Authentication() {
             {busy ? "Signing out..." : "Sign out"}
           </button>
 
+          {/* Profile management for authenticated users */}
+          {matchingWallet && !busy && (
+            <>
+              <hr />
+
+              <UserProfile
+                key={`${user.userId}:${user.address}:${user.chainId}`}
+                userId={user.userId}
+              />
+            </>
+          )}
+
+          {/* Administrative tools for administrators */}
           {matchingWallet &&
             !busy &&
             user.roles.includes("ADMINISTRATOR") && (
@@ -289,6 +307,7 @@ export default function Authentication() {
                 <hr />
 
                 <AdminPanel
+                  key={user.userId}
                   currentUserId={user.userId}
                   onRolesChanged={refreshUser}
                 />

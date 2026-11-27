@@ -1,10 +1,13 @@
+
 import "dotenv/config";
 import express from "express";
 import helmet from "helmet";
 import pg from "pg";
 import cookieParser from "cookie-parser";
+
 import { createAuthRouter } from "./auth/auth.js";
 import { createAdminRouter } from "./routes/admin.js";
+import { createProfileRouter } from "./routes/profile.js";
 
 const { Pool } = pg;
 
@@ -27,22 +30,23 @@ app.get("/api/health", async (_req, res) => {
       application: "ProleTicket",
       api: "online",
       database: "connected",
-      environment: "development"
+      environment: "development",
     });
   } catch {
     res.status(503).json({
       application: "ProleTicket",
       api: "online",
-      database: "unavailable"
+      database: "unavailable",
     });
   }
 });
 
-// Authentication and administration routes
+// Application routes
 app.use("/api/auth", createAuthRouter(pool));
 app.use("/api/admin", createAdminRouter(pool));
+app.use("/api/profile", createProfileRouter(pool));
 
-// Start the HTTP server
+// Start HTTP server
 app.listen(port, "127.0.0.1", () => {
   console.log(
     `ProleTicket API running on http://localhost:${port}`
