@@ -95,7 +95,7 @@ export function createAuthRouter(pool: Pool) {
     const result = await pool.query(
       `SELECT wallet_address, chain_id, message
        FROM auth_nonces
-       WHERE challenge_hash = $1 AND consumed_at IS NULL AND expires_at > NOW()`,
+       WHERE challenge_hash = $1 AND consumed_at IS NULL AND expires_at > clock_timestamp()`,
       [challengeHash],
     );
     const pending = result.rows[0];
@@ -122,38 +122,67 @@ export function createAuthRouter(pool: Pool) {
     const client = await pool.connect();
     const sessionToken = randomToken();
     try {
-      await client.query("BEGIN");
+      await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+
+      // Serialize authentication attempts for the same wallet.
+      await client.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        [pending.wallet_address],
+      );
+
+      // Coordinate session creation with suspension and reactivation.
+      const existing = await client.query(
+        `SELECT u.id, u.status
+         FROM wallet_links w
+         JOIN users u ON u.id = w.user_id
+         WHERE w.address = $1
+         FOR UPDATE OF u`,
+        [pending.wallet_address],
+      );
+
+      if (existing.rows.length > 0 && existing.rows[0].status !== "ACTIVE") {
+        await client.query("ROLLBACK");
+        res.status(403).json({ error: "Account unavailable" });
+        return;
+      }
+
+      // Consume a challenge only once, and reject challenges issued
+      // before the most recent account status change.
       const consumed = await client.query(
-        `UPDATE auth_nonces SET consumed_at = NOW()
-         WHERE challenge_hash = $1 AND consumed_at IS NULL AND expires_at > NOW()
+        `UPDATE auth_nonces
+         SET consumed_at = clock_timestamp()
+         WHERE challenge_hash = $1
+           AND consumed_at IS NULL
+           AND expires_at > clock_timestamp()
+           AND NOT EXISTS (
+             SELECT 1
+             FROM wallet_links w
+             JOIN users u ON u.id = w.user_id
+             WHERE w.address = auth_nonces.wallet_address
+               AND u.auth_valid_after IS NOT NULL
+               AND auth_nonces.created_at <= u.auth_valid_after
+           )
          RETURNING challenge_hash`,
         [challengeHash],
       );
       if (consumed.rowCount !== 1) {
         await client.query("ROLLBACK");
-        res.status(401).json({ error: "Challenge expired or already used" });
+        res.status(401).json({ error: "Challenge expired, invalidated or already used" });
         return;
       }
 
-      await client.query(
-        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-        [pending.wallet_address],
-      );
-      const existing = await client.query(
-        `SELECT u.id, u.status FROM wallet_links w
-         JOIN users u ON u.id = w.user_id WHERE w.address = $1`,
-        [pending.wallet_address],
-      );
+      // Register first-time users with the default customer role.
       if (existing.rows.length === 0) {
         const user = await client.query("INSERT INTO users DEFAULT VALUES RETURNING id");
         const userId = user.rows[0].id;
-        await client.query("INSERT INTO wallet_links (address, user_id) VALUES ($1, $2)",
-          [pending.wallet_address, userId]);
-        await client.query("INSERT INTO user_roles (user_id, role_name) VALUES ($1, 'CUSTOMER')", [userId]);
-      } else if (existing.rows[0].status !== "ACTIVE") {
-        await client.query("ROLLBACK");
-        res.status(403).json({ error: "Account unavailable" });
-        return;
+        await client.query(
+          "INSERT INTO wallet_links (address, user_id) VALUES ($1, $2)",
+          [pending.wallet_address, userId],
+        );
+        await client.query(
+          "INSERT INTO user_roles (user_id, role_name) VALUES ($1, 'CUSTOMER')",
+          [userId],
+        );
       }
 
       const previousSession = req.cookies[SESSION_COOKIE];
@@ -174,11 +203,23 @@ export function createAuthRouter(pool: Pool) {
       client.release();
     }
 
+    // A concurrent suspension may have revoked the newly created session.
+    const user = await readSession(pool, sessionToken);
+
     res.clearCookie(CHALLENGE_COOKIE, challengeOptions);
-    // Remove a legacy /api/auth session cookie before setting the /api cookie.
     res.clearCookie(SESSION_COOKIE, legacySessionOptions);
-    res.cookie(SESSION_COOKIE, sessionToken, { ...sessionOptions, maxAge: SESSION_DURATION });
-    res.json({ user: await readSession(pool, sessionToken) });
+
+    if (!user) {
+      res.clearCookie(SESSION_COOKIE, sessionOptions);
+      res.status(401).json({ error: "Session no longer available" });
+      return;
+    }
+
+    res.cookie(SESSION_COOKIE, sessionToken, {
+      ...sessionOptions,
+      maxAge: SESSION_DURATION,
+    });
+    res.json({ user });
   });
 
   router.get("/me", async (req, res) => {

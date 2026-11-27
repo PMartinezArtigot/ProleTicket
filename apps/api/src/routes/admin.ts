@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { z } from "zod";
 import { readSession, SESSION_COOKIE } from "../auth/session.js";
 import { requireSession, requireRole, requireTrustedOrigin } from "../middleware/authorize.js";
+import { registerAccountStatusRoutes } from "./accountStatus.js";
 
 // CUSTOMER remains the base role. Administrative roles are explicitly managed.
 const manageableRole = z.enum(["ORGANIZER", "VENUE_STAFF", "ADMINISTRATOR"]);
@@ -45,7 +46,10 @@ export function createAdminRouter(pool: Pool) {
     const result = await pool.query(
       `SELECT id::text, actor_user_id AS "actorUserId", actor_wallet AS "actorWallet",
               actor_chain_id AS "actorChainId", target_user_id AS "targetUserId",
-              action, role_name AS role, created_at AS "createdAt"
+              action,
+              role_name AS role,
+              reason,
+              created_at AS "createdAt"
        FROM admin_audit ORDER BY id DESC LIMIT $1 OFFSET $2`,
       [limit + 1, offset],
     );
@@ -139,5 +143,6 @@ export function createAdminRouter(pool: Pool) {
 
   router.post("/users/:id/roles", (req, res) => changeRole(req, res, "GRANT_ROLE"));
   router.delete("/users/:id/roles/:role", (req, res) => changeRole(req, res, "REVOKE_ROLE"));
+  registerAccountStatusRoutes(router, pool);
   return router;
 }
