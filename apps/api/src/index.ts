@@ -1,27 +1,45 @@
 
 import "dotenv/config";
+
 import express from "express";
 import helmet from "helmet";
 import pg from "pg";
 import cookieParser from "cookie-parser";
 
 import { createAuthRouter } from "./auth/auth.js";
+
 import { createAdminRouter } from "./routes/admin.js";
+
 import { createProfileRouter } from "./routes/profile.js";
+
+import { createBlockchainRouter } from "./routes/blockchain.js";
 
 const { Pool } = pg;
 
 const app = express();
-const port = Number(process.env.PORT ?? 3001);
+
+const port = Number(
+  process.env.PORT ?? 3001,
+);
 
 const pool = new Pool();
 
+// ------------------------------------------------------------
 // Global middleware
+// ------------------------------------------------------------
+
 app.use(helmet());
-app.use(express.json({ limit: "100kb" }));
+
+app.use(express.json({
+  limit: "100kb",
+}));
+
 app.use(cookieParser());
 
-// Health endpoint
+// ------------------------------------------------------------
+// Application and database health
+// ------------------------------------------------------------
+
 app.get("/api/health", async (_req, res) => {
   try {
     await pool.query("SELECT 1");
@@ -41,14 +59,36 @@ app.get("/api/health", async (_req, res) => {
   }
 });
 
+// ------------------------------------------------------------
 // Application routes
-app.use("/api/auth", createAuthRouter(pool));
-app.use("/api/admin", createAdminRouter(pool));
-app.use("/api/profile", createProfileRouter(pool));
+// ------------------------------------------------------------
 
-// Start HTTP server
+app.use(
+  "/api/auth",
+  createAuthRouter(pool),
+);
+
+app.use(
+  "/api/admin",
+  createAdminRouter(pool),
+);
+
+app.use(
+  "/api/profile",
+  createProfileRouter(pool),
+);
+
+app.use(
+  "/api/blockchain",
+  createBlockchainRouter(pool),
+);
+
+// ------------------------------------------------------------
+// Start the HTTP server
+// ------------------------------------------------------------
+
 app.listen(port, "127.0.0.1", () => {
   console.log(
-    `ProleTicket API running on http://localhost:${port}`
+    `ProleTicket API running on http://localhost:${port}`,
   );
 });
