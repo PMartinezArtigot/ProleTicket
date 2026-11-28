@@ -14,6 +14,8 @@ import { createProfileRouter } from "./routes/profile.js";
 
 import { createBlockchainRouter } from "./routes/blockchain.js";
 
+import { createRoleSyncStatusRouter } from "./routes/roleSyncStatus.js";
+
 const { Pool } = pg;
 
 const app = express();
@@ -71,6 +73,11 @@ app.use(
 app.use(
   "/api/admin",
   createAdminRouter(pool),
+);
+
+app.use(
+  "/api/admin/role-sync",
+  createRoleSyncStatusRouter(pool),
 );
 
 app.use(

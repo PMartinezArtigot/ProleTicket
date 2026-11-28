@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import RoleSyncPanel from "./RoleSyncPanel";
 
 const PAGE_SIZE = 20;
 const MANAGEABLE_ROLES = ["ORGANIZER", "VENUE_STAFF", "ADMINISTRATOR"] as const;
@@ -255,7 +256,7 @@ export default function AdminPanel({ currentUserId, onRolesChanged }: Props) {
   return (
     <section aria-labelledby="admin-heading">
       <h2 id="admin-heading">Administration — roles and account status</h2>
-      <p>Application permissions only. Blockchain permissions are managed separately.</p>
+      <p>Application permissions take effect immediately. Organizer blockchain permissions are synchronized asynchronously with both EventManager deployments.</p>
       <button type="button" onClick={refresh} disabled={loading || busy}>
         Refresh administration data
       </button>
@@ -302,7 +303,7 @@ export default function AdminPanel({ currentUserId, onRolesChanged }: Props) {
           ))}
         </select>
       </label>
-      {selected && <p>Current account status: <strong>{selected.status}</strong></p>}
+      {selected && <p>Current account status: <RoleSyncPanel key={selected.userId} userId={selected.userId}/></p>}
 
       <h4>Change a user's role</h4>
       <label>
