@@ -26,3 +26,7 @@ ignition/deployments/chain-31337/
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Generated local blockchain deployments
+deployments/local/*.json
+deployments/local/*.tmp
