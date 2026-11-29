@@ -18,8 +18,9 @@ import { createRoleSyncStatusRouter } from "./routes/roleSyncStatus.js";
 
 import { createEventsRouter } from "./routes/events.js";
 
-import { createVersionedBlockchainRouter }
-  from "./routes/versionedBlockchain.js";
+import { createVersionedBlockchainRouter } from "./routes/versionedBlockchain.js";
+
+import { createEventsV2Router } from "./routes/eventsV2.js";
 
 const { Pool } = pg;
 
@@ -102,6 +103,10 @@ app.use(
 
 app.use(
   "/api/events", createEventsRouter(pool),
+);
+
+app.use(
+  "/api/events-v2", createEventsV2Router(pool)
 );
 
 // ------------------------------------------------------------

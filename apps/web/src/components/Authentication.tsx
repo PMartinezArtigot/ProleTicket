@@ -4,6 +4,8 @@ import { useAccount, useSignMessage } from "wagmi";
 
 import AdminPanel from "./AdminPanel";
 import UserProfile from "./UserProfile";
+import OrganizerPanel from "./OrganizerPanel";
+import OrganizerPanelV2 from "./OrganizerPanelV2";
 
 interface AuthenticatedUser {
   userId: string;
@@ -298,6 +300,36 @@ export default function Authentication() {
               />
             </>
           )}
+
+          {matchingWallet &&
+             !busy &&
+             user.roles.includes("ORGANIZER") && (
+                <>
+                 <hr />
+
+                <OrganizerPanel
+                    key={`${user.userId}:${user.address}:${user.chainId}`}
+                    userId={user.userId}
+                    address={user.address}
+                    chainId={user.chainId}
+                />
+             </>
+            )}
+          {matchingWallet &&
+             !busy &&
+             user.roles.includes("ORGANIZER") && (
+                <>
+                 <hr />
+
+                <OrganizerPanelV2
+                    key={`v2:${user.userId}:${user.address}:${user.chainId}`}
+                    userId={user.userId}
+                    address={user.address}
+                    chainId={user.chainId}
+                />
+             </>
+            )}
+            
 
           {/* Administrative tools for administrators */}
           {matchingWallet &&
