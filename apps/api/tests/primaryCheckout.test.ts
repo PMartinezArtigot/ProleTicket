@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mockPaymentSchema} from '../src/routes/primaryCheckout.js';
+const id='11111111-1111-4111-8111-111111111111',wallet='0x'+'a'.repeat(40);
+const good={expectedUserId:id,expectedWallet:wallet,quoteId:id,scenario:'APPROVE',assistance:[1,4]};
+test('mock authorization accepts valid assistance and empty selections',()=>{assert.ok(mockPaymentSchema.safeParse(good).success);assert.ok(mockPaymentSchema.safeParse({...good,assistance:[]}).success);});
+test('decline is a test outcome',()=>assert.ok(mockPaymentSchema.safeParse({...good,scenario:'DECLINE'}).success));
+test('reject real payment fields, medical notes and client-controlled amount',()=>{for(const key of ['cardNumber','cvv','expiry','cardholder','medicalNotes','totalMinor','assistanceMask'])assert.equal(mockPaymentSchema.safeParse({...good,[key]:'test'}).success,false);});
+test('unknown scenario or invalid quote rejected',()=>{assert.equal(mockPaymentSchema.safeParse({...good,scenario:'CHARGE'}).success,false);assert.equal(mockPaymentSchema.safeParse({...good,quoteId:'invalid'}).success,false);});
+test('invalid and duplicate assistance rejected',()=>{for(const assistance of [[1,1],[128],[3],['1']])assert.equal(mockPaymentSchema.safeParse({...good,assistance}).success,false);});

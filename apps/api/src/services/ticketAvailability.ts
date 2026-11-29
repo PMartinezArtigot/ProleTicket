@@ -27,7 +27,7 @@ export async function lockEvent(db:PoolClient,id:string){
  const e=(await db.query<EventV2>('SELECT * FROM events WHERE id=$1 AND contract_version=2 FOR UPDATE',[id])).rows[0];
  if(!e)throw new EventError(404,'Event not found'); return e;
 }
-export async function verifySelection(db:PoolClient,v:VerifiedTicketRegistry,e:EventV2,s:Selection){
+export async function verifySelection(db:PoolClient,v:VerifiedTicketRegistry,e:EventV2,s:Selection,excludeOrderId?:string){
  const registry:VerifiedRegistry={...v.versions,rows:v.managers};
  const time=await assertCurrent(v);
  if(!e.event_id||!e.publication_tx_hash||!v.managers.some(d=>d.id===e.deployment_uuid&&d.contract_version===2)) throw new EventError(404,'Current published event not found');
@@ -55,7 +55,7 @@ export async function verifySelection(db:PoolClient,v:VerifiedTicketRegistry,e:E
  const {rows:[clock]}=await db.query<{now:Date}>('SELECT clock_timestamp() AS now');
  const now=clock.now;
  if(now.getTime()>=Number(e.config.saleEndsAt)*1000)throw new EventError(409,'Primary sale is not open');
- const {rows:[holds]}=await db.query<{event:string;category:string;seat:string}>(`SELECT count(*) AS event,count(*) FILTER(WHERE category_uuid=$2) AS category,count(*) FILTER(WHERE seat_uuid=$3::uuid) AS seat FROM primary_orders WHERE event_uuid=$1 AND status='RESERVED' AND expires_at>$4`,[e.id,c.id,s.seatId??null,now]);
+ const {rows:[holds]}=await db.query<{event:string;category:string;seat:string}>(`SELECT count(*) AS event,count(*) FILTER(WHERE category_uuid=$2) AS category,count(*) FILTER(WHERE seat_uuid=$3::uuid) AS seat FROM primary_orders WHERE event_uuid=$1 AND (status='PAYMENT_AUTHORIZED' OR (status='RESERVED' AND expires_at>$4)) AND ($5::uuid IS NULL OR id<>$5)`,[e.id,c.id,s.seatId??null,now,excludeOrderId??null]);
  const eventRemaining=remaining(BigInt(e.config.maxSupply),counts.event,BigInt(holds.event));
  const categoryRemaining=remaining(BigInt(c.max_supply),counts.category,BigInt(holds.category));
  const available=minimum(eventRemaining,categoryRemaining);

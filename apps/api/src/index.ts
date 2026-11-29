@@ -26,6 +26,8 @@ import { createPublicEventsRouter } from "./routes/publicEvents.js";
 
 import { createPrimaryOrdersRouter } from "./routes/primaryOrders.js";
 
+import { createPrimaryCheckoutRouter } from "./routes/primaryCheckout.js";
+
 const { Pool } = pg;
 
 const app = express();
@@ -121,6 +123,11 @@ app.use(
 app.use(
     "/api/primary-orders",
     createPrimaryOrdersRouter(pool)
+);
+
+app.use(
+    "/api/primary-checkout",
+    createPrimaryCheckoutRouter(pool)
 );
 
 // ------------------------------------------------------------

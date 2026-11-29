@@ -5,6 +5,7 @@ import Authentication from "./components/Authentication";
 
 import EventCatalogue from "./features/catalogue/EventCatalogue";
 import EventDetails from "./features/catalogue/EventDetails";
+import CheckoutPage from "./features/checkout/CheckoutPage";
 
 import "./App.css";
 
@@ -41,6 +42,9 @@ export default function App() {
                 <Link to="/workspace">
                     My workspace
                 </Link>
+                <Link to="/checkout">
+                     My orders
+                </Link>
             </nav>
 
             <Routes>
@@ -64,6 +68,10 @@ export default function App() {
                 <Route
                     path="*"
                     element={<p>Page not found.</p>}
+                />
+                <Route
+                    path="/checkout"
+                    element={<CheckoutPage />}
                 />
             </Routes>
         </>

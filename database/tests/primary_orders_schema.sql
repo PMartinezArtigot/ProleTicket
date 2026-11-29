@@ -10,7 +10,7 @@ BEGIN
  JOIN ticket_deployments t ON t.manager_deployment_uuid=e.deployment_uuid
  JOIN wallet_links w ON w.address=e.organizer_wallet AND w.user_id=e.organizer_user_id
  WHERE e.contract_version=2 AND e.publication_tx_hash IS NOT NULL AND s.registration_confirmed
- AND NOT EXISTS(SELECT 1 FROM primary_orders p WHERE p.event_uuid=e.id AND p.seat_uuid=s.id AND p.status='RESERVED')
+ AND NOT EXISTS(SELECT 1 FROM primary_orders p WHERE p.event_uuid=e.id AND p.seat_uuid=s.id AND p.status IN ('RESERVED','PAYMENT_AUTHORIZED'))
  ORDER BY e.created_at DESC LIMIT 1;
  IF seat_id IS NULL THEN RAISE EXCEPTION 'Create a published v2 assigned-seat event with confirmed seats and imported ticket deployment (unused seat required)'; END IF;
  INSERT INTO primary_orders(customer_user_id,customer_wallet,request_key,order_hash,event_uuid,category_uuid,seat_uuid,ticket_deployment_uuid,event_id,category_id,seat_key,face_value_minor,verified_block_number,verified_block_hash,created_at,expires_at)

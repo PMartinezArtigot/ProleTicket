@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {calculateFee,quoteExpiry,feeConfig,assistanceMask} from '../src/services/managementFees.js';
+const base={face:4000n,gas:500000n,price:1000000000n,ethEurMinor:300000n,bufferBps:2000n,adminMinor:100n};
+test('integer EUR cents and buffer',()=>assert.deepEqual(calculateFee(base),{gasFee:180n,managementFee:280n,total:4280n}));
+test('round sub-cent gas up exactly once',()=>assert.equal(calculateFee({...base,price:1n}).gasFee,1n));
+test('dynamic gas price changes quote',()=>assert.equal(calculateFee({...base,price:2n*base.price}).gasFee,360n));
+test('no fee buffer and no admin charge',()=>assert.deepEqual(calculateFee({...base,bufferBps:0n,adminMinor:0n}),{gasFee:150n,managementFee:150n,total:4150n}));
+test('invalid negative and excessive input rejected',()=>{for(const patch of [{face:0n},{gas:0n},{price:0n},{ethEurMinor:0n},{bufferBps:10001n},{adminMinor:-1n}])assert.throws(()=>calculateFee({...base,...patch}));});
+test('TTL capped at 120 seconds',()=>assert.equal(quoteExpiry(new Date(0),new Date(300000)).getTime(),120000));
+test('TTL never exceeds hold',()=>assert.equal(quoteExpiry(new Date(0),new Date(10000)).getTime(),10000));
+test('fee configuration deterministic defaults and integer parsing',()=>{assert.equal(feeConfig({}).budgetGas,500000n);assert.equal(feeConfig({PRIMARY_GAS_BUFFER_BPS:'500'}).bufferBps,500n);assert.throws(()=>feeConfig({PRIMARY_GAS_BUFFER_BPS:'1.2'}));});
+test('no assistance and all supported selections',()=>{assert.equal(assistanceMask([]),0);assert.equal(assistanceMask([1,2,4,8,16,32,64]),127);});
+test('duplicate and invalid assistance rejected',()=>{assert.throws(()=>assistanceMask([1,1]));assert.throws(()=>assistanceMask([128]));assert.throws(()=>assistanceMask([3]));});
