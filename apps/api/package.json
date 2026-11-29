@@ -10,7 +10,9 @@
     "start": "node dist/index.js",
     "role-sync": "tsx src/blockchain/roleSync.ts",
     "deployments:sync": "tsx src/blockchain/syncDeployments.ts",
-    "role-sync:versioned": "tsx src/blockchain/versionedRoleSync.ts"
+    "role-sync:versioned": "tsx src/blockchain/versionedRoleSync.ts",
+    "ticket-deployments:sync": "tsx src/blockchain/syncTicketDeployments.ts",
+    "ticket-deployments:check": "tsx src/blockchain/syncTicketDeployments.ts --check"
   },
   "keywords": [],
   "author": "",
