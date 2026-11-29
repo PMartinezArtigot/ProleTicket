@@ -24,6 +24,8 @@ import { createEventsV2Router } from "./routes/eventsV2.js";
 
 import { createPublicEventsRouter } from "./routes/publicEvents.js";
 
+import { createPrimaryOrdersRouter } from "./routes/primaryOrders.js";
+
 const { Pool } = pg;
 
 const app = express();
@@ -114,6 +116,11 @@ app.use(
 app.use(
     "/api/public/events",
     createPublicEventsRouter(pool)
+);
+
+app.use(
+    "/api/primary-orders",
+    createPrimaryOrdersRouter(pool)
 );
 
 // ------------------------------------------------------------
