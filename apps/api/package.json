@@ -9,7 +9,8 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "role-sync": "tsx src/blockchain/roleSync.ts",
-    "deployments:sync": "tsx src/blockchain/syncDeployments.ts"
+    "deployments:sync": "tsx src/blockchain/syncDeployments.ts",
+    "role-sync:versioned": "tsx src/blockchain/versionedRoleSync.ts"
   },
   "keywords": [],
   "author": "",
