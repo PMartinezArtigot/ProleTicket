@@ -22,6 +22,8 @@ import { createVersionedBlockchainRouter } from "./routes/versionedBlockchain.js
 
 import { createEventsV2Router } from "./routes/eventsV2.js";
 
+import { createPublicEventsRouter } from "./routes/publicEvents.js";
+
 const { Pool } = pg;
 
 const app = express();
@@ -107,6 +109,11 @@ app.use(
 
 app.use(
   "/api/events-v2", createEventsV2Router(pool)
+);
+
+app.use(
+    "/api/public/events",
+    createPublicEventsRouter(pool)
 );
 
 // ------------------------------------------------------------

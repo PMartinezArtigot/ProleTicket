@@ -1,32 +1,71 @@
+import { Link, Route, Routes } from "react-router-dom";
 
 import WalletConnection from "./components/WalletConnection";
 import Authentication from "./components/Authentication";
 
-function App() {
-  return (
-    <main>
-      <header>
-        <h1>ProleTicket</h1>
+import EventCatalogue from "./features/catalogue/EventCatalogue";
+import EventDetails from "./features/catalogue/EventDetails";
 
-        <p>
-          Blockchain-based venue ticketing system
-        </p>
+import "./App.css";
 
-        <p>
-          Development prototype — Test networks only
-        </p>
-      </header>
+function Workspace() {
+    return (
+        <main>
+            <h1>ProleTicket</h1>
 
-      <hr />
+            <p>Blockchain-based venue ticketing system</p>
 
-      <WalletConnection />
+            <p>Development prototype — Test networks only</p>
 
-      <hr />
+            <WalletConnection />
 
-      <Authentication />
-    </main>
-  );
+            <Authentication />
+        </main>
+    );
 }
 
-export default App;
+export default function App() {
+    return (
+        <>
+            <nav
+                style={{
+                    display: "flex",
+                    gap: "1rem",
+                    padding: "1rem"
+                }}
+            >
+                <Link to="/catalogue">
+                    Explore events
+                </Link>
 
+                <Link to="/workspace">
+                    My workspace
+                </Link>
+            </nav>
+
+            <Routes>
+                <Route path="/" element={<EventCatalogue />} />
+
+                <Route
+                    path="/catalogue"
+                    element={<EventCatalogue />}
+                />
+
+                <Route
+                    path="/catalogue/:eventId"
+                    element={<EventDetails />}
+                />
+
+                <Route
+                    path="/workspace"
+                    element={<Workspace />}
+                />
+
+                <Route
+                    path="*"
+                    element={<p>Page not found.</p>}
+                />
+            </Routes>
+        </>
+    );
+}
