@@ -7,7 +7,7 @@ import { EventError, same } from '../blockchain/eventTransactionsV2.js';
 import { assertCurrent, HOLD_SECONDS, MAX_ACTIVE_PER_EVENT, lockEvent, verifySelection } from './ticketAvailability.js';
 import type { Selection } from './ticketAvailability.js';
 export interface CreateReservation extends Selection {requestKey:string}
-interface OrderRow {id:string;customer_user_id:string;customer_wallet:string;request_key:string;order_hash:string;event_uuid:string;category_uuid:string;seat_uuid:string|null;ticket_deployment_uuid:string;face_value_minor:string;status:'RESERVED'|'CANCELLED'|'EXPIRED'|'PAYMENT_AUTHORIZED';effective_status:'RESERVED'|'CANCELLED'|'EXPIRED'|'PAYMENT_AUTHORIZED';created_at:Date;expires_at:Date;closed_at:Date|null}
+interface OrderRow {id:string;customer_user_id:string;customer_wallet:string;request_key:string;order_hash:string;event_uuid:string;category_uuid:string;seat_uuid:string|null;ticket_deployment_uuid:string;face_value_minor:string;status:'RESERVED'|'CANCELLED'|'EXPIRED'|'PAYMENT_AUTHORIZED'|'ISSUED'|'ISSUANCE_FAILED';effective_status:'RESERVED'|'CANCELLED'|'EXPIRED'|'PAYMENT_AUTHORIZED'|'ISSUED'|'ISSUANCE_FAILED';created_at:Date;expires_at:Date;closed_at:Date|null}
 const projection="*, CASE WHEN status='RESERVED' AND expires_at<=clock_timestamp() THEN 'EXPIRED' ELSE status END AS effective_status";
 export function sameSelection(o:Pick<OrderRow,'customer_wallet'|'event_uuid'|'category_uuid'|'seat_uuid'>,a:Pick<AuthenticatedUser,'address'>,s:Selection){return same(o.customer_wallet,a.address)&&o.event_uuid===s.eventId&&o.category_uuid===s.categoryId&&o.seat_uuid===(s.seatId??null);}
 export function expiration(now:Date,saleEndsAt:string){return new Date(Math.min(now.getTime()+HOLD_SECONDS*1000,Number(saleEndsAt)*1000));}
@@ -63,6 +63,6 @@ export async function cancelReservation(pool:Pool,a:AuthenticatedUser,token:unkn
    const updated=(await db.query<OrderRow>(`WITH t AS (SELECT clock_timestamp() AS n) UPDATE primary_orders SET status=CASE WHEN expires_at<=t.n THEN 'EXPIRED' ELSE 'CANCELLED' END,closed_at=t.n FROM t WHERE id=$1 AND customer_user_id=$2 AND customer_wallet=$3 AND status='RESERVED' RETURNING primary_orders.*,status AS effective_status`,params)).rows[0];
    if(updated)return response(updated);
    const row=(await db.query<OrderRow>(`SELECT ${projection} FROM primary_orders WHERE id=$1 AND customer_user_id=$2 AND customer_wallet=$3`,params)).rows[0];
-   if(!row)throw new EventError(404,'Order not found');if(row.status==='PAYMENT_AUTHORIZED')throw new EventError(409,'Authorized order must be reconciled before cancellation');return response(row);
+   if(!row)throw new EventError(404,'Order not found');if(['PAYMENT_AUTHORIZED','ISSUED','ISSUANCE_FAILED'].includes(row.status))throw new EventError(409,'Authorized order must be reconciled before cancellation');return response(row);
  });
 }

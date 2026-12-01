@@ -12,7 +12,10 @@
     "deployments:sync": "tsx src/blockchain/syncDeployments.ts",
     "role-sync:versioned": "tsx src/blockchain/versionedRoleSync.ts",
     "ticket-deployments:sync": "tsx src/blockchain/syncTicketDeployments.ts",
-    "ticket-deployments:check": "tsx src/blockchain/syncTicketDeployments.ts --check"
+    "ticket-deployments:check": "tsx src/blockchain/syncTicketDeployments.ts --check",
+    "primary-issuance": "tsx src/blockchain/primaryIssuanceWorker.ts",
+    "primary-issuance:grant": "tsx src/blockchain/primaryIssuanceWorker.ts --grant",
+    "primary-issuance:once": "tsx src/blockchain/primaryIssuanceWorker.ts --once"
   },
   "keywords": [],
   "author": "",
