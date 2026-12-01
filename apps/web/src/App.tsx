@@ -6,6 +6,7 @@ import Authentication from "./components/Authentication";
 import EventCatalogue from "./features/catalogue/EventCatalogue";
 import EventDetails from "./features/catalogue/EventDetails";
 import CheckoutPage from "./features/checkout/CheckoutPage";
+import MyTickets from "./features/tickets/MyTickets";
 
 import "./App.css";
 
@@ -45,6 +46,9 @@ export default function App() {
                 <Link to="/checkout">
                      My orders
                 </Link>
+                <Link to="/my-tickets">
+                     My tickets
+                </Link>
             </nav>
 
             <Routes>
@@ -73,6 +77,10 @@ export default function App() {
                     path="/checkout"
                     element={<CheckoutPage />}
                 />
+                <Route
+                    path="/my-tickets"
+                element={<MyTickets />}
+/>
             </Routes>
         </>
     );

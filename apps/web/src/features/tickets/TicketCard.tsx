@@ -1,0 +1,6 @@
+import TicketDetails from './TicketDetails';
+import type {Ticket} from './ticketsApi';
+export default function TicketCard({ticket:t,busy,onSave}:{ticket:Ticket;busy:boolean;onSave:(t:Ticket,values:number[])=>void}){
+ const state=t.eventStatus==='CANCELLED'?'Event cancelled':t.redeemed?'Redeemed':t.eventStatus==='COMPLETED'?'Event completed':'Issued';
+ return <article className="ptt-ticket"><header className="ptt-ticket-header"><div className="ptt-eyebrow">{t.variant==='ERC721'?'ERC-721':'ERC-1155'} · Token #{t.tokenId}</div><h2>{t.title}</h2><p>{t.venue}</p><p className="ptt-status">{state}</p></header><div className="ptt-ticket-body"><h3>{t.category}</h3>{t.seat?<><p>Section {t.seat.section} · Row {t.seat.row} · Seat {t.seat.label}</p>{t.seat.accessible&&<p>Wheelchair-accessible space</p>}{t.seat.companion&&<p>Companion seat</p>}</>:<p>General admission · No assigned seat</p>}<p className="ptt-note">Ownership verified at the displayed blockchain snapshot.</p><details><summary>Ticket details and personal assistance</summary><TicketDetails ticket={t} busy={busy} onSave={onSave}/></details></div></article>;
+}

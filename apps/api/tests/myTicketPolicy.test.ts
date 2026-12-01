@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {supportMask,supportSelections,originalHolder,assistanceEditable,nextAssistanceRevision} from '../src/services/myTicketPolicy.js';
+const a='0x'+'ab'.repeat(20),b='0x'+'cd'.repeat(20);
+test('seven choices round-trip every mask',()=>{for(let mask=0;mask<=127;mask++)assert.equal(supportMask(supportSelections(mask)),mask);});
+test('reject unknown or duplicate assistance bits',()=>{for(const v of [[3],[128],[1,1],[-1],[1.5]])assert.throws(()=>supportMask(v));});
+test('reject invalid masks',()=>{for(const v of [-1,128,1.5,NaN])assert.throws(()=>supportSelections(v));});
+test('only current original holder with no resales',()=>{assert.equal(originalHolder(a,'0x'+a.slice(2).toUpperCase(),0),true);assert.equal(originalHolder(b,a,0),false);assert.equal(originalHolder(a,a,1),false);assert.equal(originalHolder(a,a,2),false);assert.equal(originalHolder('bad','bad',0),false);});
+test('editing open only while published and before both clocks close',()=>{assert.equal(assistanceEditable('PUBLISHED',100n,99n,99n),true);for(const s of ['DRAFT','CANCELLED','COMPLETED'])assert.equal(assistanceEditable(s,100n,99n,99n),false);assert.equal(assistanceEditable('PUBLISHED',100n,100n,99n),false);assert.equal(assistanceEditable('PUBLISHED',100n,99n,100n),false);});
+test('initial empty request no-op and first activation',()=>{assert.equal(nextAssistanceRevision(0,0,0),0);assert.equal(nextAssistanceRevision(0,0,3),1);});
+test('redaction increments revision and cannot revive stale edits',()=>{assert.equal(nextAssistanceRevision(1,1,0),2);assert.throws(()=>nextAssistanceRevision(2,1,7));assert.equal(nextAssistanceRevision(2,2,7),3);});
+test('revision overflow and invalid values rejected',()=>{assert.throws(()=>nextAssistanceRevision(2147483647,2147483647,0));assert.throws(()=>nextAssistanceRevision(-1,-1,0));assert.throws(()=>nextAssistanceRevision(1,1,128));});
