@@ -15,7 +15,10 @@
     "ticket-deployments:check": "tsx src/blockchain/syncTicketDeployments.ts --check",
     "primary-issuance": "tsx src/blockchain/primaryIssuanceWorker.ts",
     "primary-issuance:grant": "tsx src/blockchain/primaryIssuanceWorker.ts --grant",
-    "primary-issuance:once": "tsx src/blockchain/primaryIssuanceWorker.ts --once"
+    "primary-issuance:once": "tsx src/blockchain/primaryIssuanceWorker.ts --once",
+    "resale-deployments:sync": "tsx src/blockchain/syncResaleDeployments.ts --sync",
+    "resale-deployments:grant": "tsx src/blockchain/syncResaleDeployments.ts --grant",
+    "resale-deployments:check": "tsx src/blockchain/syncResaleDeployments.ts --check"
   },
   "keywords": [],
   "author": "",
