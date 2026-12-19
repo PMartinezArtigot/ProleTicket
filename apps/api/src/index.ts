@@ -30,6 +30,8 @@ import { createPrimaryCheckoutRouter } from "./routes/primaryCheckout.js";
 
 import { createMyTicketsRouter } from "./routes/myTickets.js";
 
+import { createSellerListingsRouter } from "./routes/sellerListings.js";
+
 const { Pool } = pg;
 
 const app = express();
@@ -135,6 +137,11 @@ app.use(
 app.use(
     "/api/my-tickets",
     createMyTicketsRouter(pool)
+);
+
+app.use(
+    "/api/resale-listings", 
+    createSellerListingsRouter(pool)
 );
 
 // ------------------------------------------------------------

@@ -27,6 +27,7 @@ import {
   walletTypedData,
   uuidSchema,
   RESALE_CHAIN_ID,
+  ResaleIntentError,
 } from "../blockchain/resaleIntents.js";
 import type { CancelIntent, ListIntent, MarketBinding } from "../blockchain/resaleIntents.js";
 
@@ -223,7 +224,13 @@ export function checkCancellationTerms(
   requireIntent(s.nonce === listingNonce + 1n && !quoteUsed, "Cancellation authorization is stale");
 }
 
-async function loadSeller(db: PoolClient, v: Registry, a: ResaleActor, id: string) {
+async function loadSeller(
+  db: PoolClient,
+  v: Registry,
+  a: ResaleActor,
+  id: string,
+  enforceEligibility = true,
+) {
   const row = await origin(db, id, a);
   const market = v.markets.find((m) => m.ticket_deployment_uuid === row.ticket_deployment_uuid);
   requireIntent(market, "No current marketplace for this ticket", 404);
@@ -329,7 +336,7 @@ async function loadSeller(db: PoolClient, v: Registry, a: ResaleActor, id: strin
     latestId,
     listingStatus: latest.status,
   };
-  checkSellerState(state);
+  if (enforceEligibility) checkSellerState(state);
   return { row, market, binding, state, latest, o, blockNumber, blockHash };
 }
 type SellerContext = Awaited<ReturnType<typeof loadSeller>>;
@@ -364,7 +371,40 @@ function response(
   };
 }
 
-// S3-05 will call these from protected routes. No writes or payment capture happen here.
+// A read-only preflight for the seller UI. Even a blocked result requires current native ownership.
+export async function inspectListingEligibility(pool: Pool, a: ResaleActor, primaryOrderId: string) {
+  return readOnly(pool, a, async (db, v) => {
+    const c = await loadSeller(db, v, a, parseIntent(uuidSchema, primaryOrderId), false);
+    requireIntent(equalHex(c.state.holder, a.address), "Current ticket not found", 404);
+    let reason: string | null = null;
+    try {
+      checkListingTerms(c.state, 0n, c.state.resaleEnds);
+      deadlineFor(c.state.chainTime, c.state.dbTime, c.state.resaleEnds);
+    } catch (e) {
+      if (!(e instanceof ResaleIntentError)) throw e;
+      reason = e.message;
+    }
+    return {
+      eligible: reason === null,
+      reason,
+      primaryOrderId: c.row.id,
+      tokenId: c.row.token_id,
+      variant: c.market.variant,
+      marketplaceId: c.market.id,
+      marketplaceAddress: c.binding.marketplace,
+      ticketAddress: c.binding.ticket,
+      deploymentKey: c.binding.deploymentKey,
+      nonce: c.state.nonce.toString(),
+      maxResalePriceMinor: c.state.priceCap.toString(),
+      resaleEndsAt: c.state.resaleEnds.toString(),
+      serverTime: c.state.dbTime.toString(),
+      verifiedBlock: c.blockNumber.toString(),
+      verifiedBlockHash: c.blockHash,
+    };
+  });
+}
+
+// Authorization remains read-only. The protected listing service handles persistence.
 export async function prepareListingAuthorization(pool: Pool, a: ResaleActor, raw: unknown) {
   const r = parseIntent(listRequestSchema, raw);
   return readOnly(pool, a, async (db, v) => {

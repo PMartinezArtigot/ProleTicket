@@ -1,0 +1,148 @@
+.pts-panel {
+  border: 1px solid #8794a8;
+  border-radius: 1rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.pts-panel * {
+  box-sizing: border-box;
+}
+.pts-heading,
+.pts-record-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+.pts-heading > div {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.pts-heading h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.35rem;
+  line-height: 1.3;
+}
+.pts-heading p,
+.pts-note {
+  margin: 0;
+  color: inherit;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  opacity: 0.85;
+}
+.pts-form {
+  display: grid;
+  gap: 1rem;
+  max-width: 40rem;
+  min-width: 0;
+}
+.pts-form label {
+  display: grid;
+  gap: 0.5rem;
+  font-weight: 600;
+  min-width: 0;
+}
+.pts-form input,
+.pts-form select {
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #8794a8;
+  border-radius: 0.5rem;
+  padding: 0.7rem;
+  line-height: 1.4;
+}
+.pts-form select option {
+  background: Canvas;
+  color: CanvasText;
+}
+.pts-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 0.5rem 0.75rem;
+  margin: 0;
+  font-size: 0.9rem;
+  align-items: baseline;
+}
+.pts-facts dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.pts-facts code {
+  font-size: 0.8rem;
+}
+.pts-note,
+.pts-error {
+  overflow-wrap: anywhere;
+}
+.pts-error {
+  border-left: 4px solid #ef4444;
+  padding: 0.6rem 0.8rem;
+  margin: 0;
+}
+.pts-status {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  border-radius: 0.45rem;
+  background: #fff0c2;
+  color: #684600;
+  padding: 0.4rem 0.55rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.pts-status[data-status="ACTIVE"],
+.pts-status[data-status="FILLED"] {
+  background: #d1fae5;
+  color: #065f46;
+}
+.pts-status[data-status="FAILED"],
+.pts-status[data-status="EXPIRED"],
+.pts-status[data-status="CANCELLED"] {
+  background: #e2e8f0;
+  color: #334155;
+}
+.pts-history {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 0.9rem;
+}
+.pts-record {
+  border: 1px solid #8794a8;
+  border-radius: 0.7rem;
+  display: grid;
+  gap: 0.8rem;
+  padding: 1rem;
+  min-width: 0;
+}
+.pts-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.pts-sell-action {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+@media (max-width: 480px) {
+  .pts-facts {
+    grid-template-columns: 1fr;
+  }
+  .pts-facts dd {
+    text-align: left;
+    margin-bottom: 0.3rem;
+  }
+  .pts-heading > button {
+    width: 100%;
+  }
+  .pts-form > button {
+    width: 100%;
+  }
+}
