@@ -30,3 +30,4 @@ Thumbs.db
 # Generated local blockchain deployments
 deployments/local/*.json
 deployments/local/*.tmp
+/deployments/local/

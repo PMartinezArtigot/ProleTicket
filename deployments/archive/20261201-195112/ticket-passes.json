@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "kind": "TicketPasses",
+  "status": "READY",
+  "deploymentId": "cfcbd34e-5340-4910-8601-ccb395c6c664",
+  "eventManagerDeploymentId": "a1bee121-9f66-46ee-9909-263e6b22bdef",
+  "chainId": 31337,
+  "network": "localhost",
+  "genesisBlockHash": "0xa026487499534b1d7efe33fda0ff3294ca5bae633479237fc5fb0cf21fe67a10",
+  "administrator": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "operationalRolesGranted": false,
+  "deployments": [
+    {
+      "variant": "ERC721",
+      "contractName": "Ticket721",
+      "managerAddress": "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9",
+      "managerDeploymentTransactionHash": "0x6f4ee7ab6d2d465b7ad13ffa679b82b045fe6f12e22529dc37ab043c9b075c0c",
+      "address": "0x0165878A594ca255338adfa4d48449f69242Eb8F",
+      "deploymentTransactionHash": "0x4030fb62f0e3fc47063e9a62edc1e8879e5245c4ff6ba33b53786cd55295d20f",
+      "deploymentBlockNumber": "7",
+      "deploymentBlockHash": "0x57bb143615bf48860f1047d7c05c3c922233855166a78b774383447472a778d7",
+      "deploymentGasUsed": "4730732",
+      "runtimeBytecodeHash": "0x85cd5f5624d67b6ec1072026b840b4c3b2ddc11565be548abfbb41552f6f4903",
+      "creationBytecodeHash": "0x7d9572f00228f0ece8b1c404710e20162f8856b1479e6808590091e4c642934e"
+    },
+    {
+      "variant": "ERC1155",
+      "contractName": "Ticket1155",
+      "managerAddress": "0x5FC8d32690cc91D4c39d9d3abcBD16989F875707",
+      "managerDeploymentTransactionHash": "0xd333d0465ffe672b2880e799d985fb683b4d855d0603e0d3bb4debdb82c126f7",
+      "address": "0xa513E6E4b8f2a923D98304ec87F64353C4D5C853",
+      "deploymentTransactionHash": "0x8fd144255d5c421211c3e72d204cfe1cee6524ac4717c80bcfe77ef921ec8ac2",
+      "deploymentBlockNumber": "8",
+      "deploymentBlockHash": "0x920c880c2d3f09c588e2bd4b48e431223bb684891d3b4ff4c5c3506b6e54fb7d",
+      "deploymentGasUsed": "4770262",
+      "runtimeBytecodeHash": "0xf240b06e1219f486dbe567b94ef406aa02d1a4660d16281bda33edc1fa21fadc",
+      "creationBytecodeHash": "0xcc86afdf5c4b7baf331092ae05b21cb29830678d4d5f9ac54ce1507b72223230"
+    }
+  ],
+  "inFlight": null
+}
