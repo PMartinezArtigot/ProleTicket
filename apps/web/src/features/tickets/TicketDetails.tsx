@@ -10,7 +10,8 @@ const BENEFITS = [
   { bit: 16, label: "Parking" },
   { bit: 32, label: "Backstage access" },
 ];
-const formatTime = (seconds: string) => new Date(Number(seconds) * 1000).toLocaleString();
+const formatTime = (seconds: string) =>
+  new Date(Number(seconds) * 1000).toLocaleString();
 export default function TicketDetails({
   ticket: t,
   busy,
@@ -26,6 +27,8 @@ export default function TicketDetails({
       <dl className="ptt-dl">
         <dt>Face value</dt>
         <dd>{money(t.faceValueMinor)}</dd>
+        <dt>Purchase price</dt>
+        <dd>{money(t.purchasePriceMinor)}</dd>
         <dt>Management fee</dt>
         <dd>{money(t.managementFeeMinor)}</dd>
         <dt>Simulated total</dt>
@@ -46,7 +49,8 @@ export default function TicketDetails({
         <ul>
           {BENEFITS.filter((b) => (b.bit & t.benefitsMask) !== 0).map((b) => (
             <li key={b.bit}>
-              {b.label} — {(b.bit & t.consumedBenefitsMask) !== 0 ? "Used" : "Not consumed"}
+              {b.label} —{" "}
+              {(b.bit & t.consumedBenefitsMask) !== 0 ? "Used" : "Not consumed"}
             </li>
           ))}
         </ul>
@@ -57,25 +61,46 @@ export default function TicketDetails({
         <dd>
           <code>{t.contractAddress}</code>
         </dd>
-        <dt>Issuance transaction</dt>
+        <dt>Original issuance transaction</dt>
         <dd>
           <code>{t.transactionHash}</code>
         </dd>
+        {t.settlementTransactionHash && (
+          <>
+            <dt>Current ownership transfer</dt>
+            <dd>
+              <code>{t.settlementTransactionHash}</code>
+            </dd>
+          </>
+        )}
       </dl>
       <div className="ptt-actions">
-        <Link to={`/checkout?orderId=${encodeURIComponent(t.orderId)}`}>View original order</Link>
-        <Link to={`/catalogue/${encodeURIComponent(t.eventId)}`}>Event catalogue</Link>
+        {t.purchaseSource === "PRIMARY" ? (
+          <Link to={`/checkout?orderId=${encodeURIComponent(t.orderId)}`}>
+            View original order
+          </Link>
+        ) : t.resaleListingId ? (
+          <Link
+            to={`/resale/${encodeURIComponent(t.resaleListingId)}/checkout`}
+          >
+            View resale purchase
+          </Link>
+        ) : null}
+        <Link to={`/catalogue/${encodeURIComponent(t.eventId)}`}>
+          Event catalogue
+        </Link>
       </div>
       <h3>Personal assistance</h3>
       <ManageAssistance
-        key={`${t.orderId}:${t.assistance?.revision ?? "closed"}`}
+        key={`${t.orderId}:${t.ownerGeneration}:${t.assistance?.revision ?? "closed"}`}
         ticket={t}
         busy={busy}
         onSave={onSave}
       />
       <p className="ptt-note">
-        This is a verified ticket record, not an admission credential. QR entry is not enabled yet. Resale
-        requests can be prepared from the ticket card.
+        This is a verified ticket record, not an admission credential. QR entry
+        is not enabled yet. Resale requests can be prepared from the ticket
+        card.
       </p>
     </div>
   );

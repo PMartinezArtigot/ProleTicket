@@ -189,10 +189,13 @@ function Checkout({
             </p>
             {r.status === "CAPTURED" && (
               <p>
-                No ownership transfer has occurred yet. If the unsigned
-                reservation expires before settlement, the mock payment is
-                reversed. Refresh to check status.
+                The transfer has not yet been confirmed by ProleTicket. An
+                expired unsigned reservation is reversed; a submitted
+                transaction must be reconciled first. Refresh to check status.
               </p>
+            )}
+            {r.status === "COMPLETED" && (
+              <p>The transfer to your connected wallet has been verified.</p>
             )}
             {r.payment && (
               <p>

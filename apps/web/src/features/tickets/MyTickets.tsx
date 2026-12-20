@@ -5,7 +5,13 @@ import TicketCard from "./TicketCard";
 import SellerListingPanel from "../resale/SellerListingPanel";
 import SellerHistory from "../resale/SellerHistory";
 import type { TicketReference } from "../resale/resaleApi";
-import { matchingSession, fetchTickets, saveAssistance, type Ticket, type TicketPage } from "./ticketsApi";
+import {
+  matchingSession,
+  fetchTickets,
+  saveAssistance,
+  type Ticket,
+  type TicketPage,
+} from "./ticketsApi";
 import "./tickets.css";
 function Tickets({
   address,
@@ -48,7 +54,10 @@ function Tickets({
       document.removeEventListener("visibilitychange", visibility);
     };
   }, []);
-  async function run(after: string | null, edit?: { ticket: Ticket; values: number[] }) {
+  async function run(
+    after: string | null,
+    edit?: { ticket: Ticket; values: number[] },
+  ) {
     if (locked.current) return;
     locked.current = true;
     const generation = epoch.current;
@@ -62,7 +71,8 @@ function Tickets({
       if (edit) await saveAssistance(u, edit.ticket, edit.values);
       const result = await fetchTickets(u, after);
       const fresh = await matchingSession(address, chainId);
-      if (fresh.userId !== u.userId) throw new Error("Session changed; reload tickets");
+      if (fresh.userId !== u.userId)
+        throw new Error("Session changed; reload tickets");
       if (active.current && generation === epoch.current) {
         setPage(result);
         setCursor(after);
@@ -81,11 +91,14 @@ function Tickets({
       <header className="ptt-hero">
         <p className="ptt-eyebrow">PROLETICKET · LOCAL PROTOTYPE</p>
         <h1>My Tickets</h1>
-        <p>Your verified tickets, seating, VIP benefits and private assistance.</p>
+        <p>
+          Your verified tickets, seating, VIP benefits and private assistance.
+        </p>
       </header>
       {!address || chainId !== 31337 ? (
         <p role="alert">
-          Connect the local test wallet and <Link to="/workspace">sign in</Link> before loading your tickets.
+          Connect the local test wallet and <Link to="/workspace">sign in</Link>{" "}
+          before loading your tickets.
         </p>
       ) : (
         <section className="ptt-toolbar">
@@ -94,8 +107,9 @@ function Tickets({
           </button>
           <Link to="/checkout">My orders</Link>
           <p className="ptt-note">
-            Private ticket details clear when you switch away. Reload to verify ownership again. An
-            in-progress resale authorization stays in memory until you submit or close it.
+            Private ticket details clear when you switch away. Reload to verify
+            ownership again. An in-progress resale authorization stays in memory
+            until you submit or close it.
           </p>
         </section>
       )}
@@ -119,19 +133,16 @@ function Tickets({
       {page && (
         <>
           <p className="ptt-note">
-            Verified local block {page.verifiedBlock}. This page shows primary-sale tickets from current
-            deployments only; refresh for current status.
+            Verified local block {page.verifiedBlock}. Primary and resale
+            tickets you currently own; refresh for current status.
           </p>
           {page.tickets.length === 0 ? (
-            <p>
-              No eligible primary tickets on this page. Historical deployments and transferred tickets are
-              excluded.
-            </p>
+            <p>No verified tickets currently owned on this page.</p>
           ) : (
             <div className="ptt-grid">
               {page.tickets.map((t) => (
                 <TicketCard
-                  key={t.orderId}
+                  key={`${t.orderId}:${t.ownerGeneration}`}
                   ticket={t}
                   busy={busy || selection !== null}
                   onSell={() =>
@@ -142,7 +153,9 @@ function Tickets({
                       contractAddress: t.contractAddress,
                     })
                   }
-                  onSave={(ticket, values) => void run(cursor, { ticket, values })}
+                  onSave={(ticket, values) =>
+                    void run(cursor, { ticket, values })
+                  }
                 />
               ))}
             </div>
@@ -161,7 +174,9 @@ function Tickets({
           </div>
         </>
       )}
-      {address && chainId === 31337 && <SellerHistory address={address} chainId={chainId} />}
+      {address && chainId === 31337 && (
+        <SellerHistory address={address} chainId={chainId} />
+      )}
     </main>
   );
 }

@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+deployments/local/*.json
+deployments/local/*.tmp

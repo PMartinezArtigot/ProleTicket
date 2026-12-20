@@ -496,19 +496,27 @@ const heldSelect = select.replace(
   "FROM resale_available_listings available\n JOIN resale_listings l ON l.id=available.id",
   "FROM resale_listings l JOIN resale_reservations hold ON hold.listing_uuid=l.id",
 );
-export async function verifyCheckoutListing(
+async function verifyPrivateListing(
   pool: Pool,
   listingId: string,
   holdId?: string,
+  captured = false,
 ) {
   const s = await snapshot(pool);
   const r = (
     await pool.query<Row>(
       holdId
-        ? heldSelect +
-            " AND l.id=$2 AND hold.id=$3 AND hold.kind='BUY' AND hold.status='HELD' AND hold.expires_at>clock_timestamp() AND l.status='ACTIVE' AND l.expires_at>clock_timestamp()"
+        ? (captured
+            ? heldSelect.replace(
+                "AND p.status='SIGNED')",
+                "AND p.status='SIGNED' AND NOT (p.operation='BUY' AND p.reservation_uuid=hold.id))",
+              )
+            : heldSelect) +
+            " AND l.id=$2 AND hold.id=$3 AND hold.kind='BUY' AND hold.status=$4 AND hold.expires_at>clock_timestamp() AND l.status='ACTIVE' AND l.expires_at>clock_timestamp()"
         : select + " AND l.id=$2",
-      holdId ? [s.ids, listingId, holdId] : [s.ids, listingId],
+      holdId
+        ? [s.ids, listingId, holdId, captured ? "CAPTURED" : "HELD"]
+        : [s.ids, listingId],
     )
   ).rows[0];
   if (!r) return null;
@@ -521,9 +529,26 @@ export async function verifyCheckoutListing(
     sellerUserId: r.seller_user_id,
     sellerWallet: r.seller_wallet,
     listingHash: r.listing_hash,
+    tokenId: r.token_id,
+    listingBlock: BigInt(r.receipt_block_number),
     blockNumber: s.v.parent.versions.v2.blockNumber,
     blockHash: s.v.parent.versions.v2.blockHash,
   };
+}
+export function verifyCheckoutListing(
+  pool: Pool,
+  listingId: string,
+  holdId?: string,
+) {
+  return verifyPrivateListing(pool, listingId, holdId);
+}
+// Internal settlement only. A matching durable BUY may recheck its own live hold.
+export function verifyCapturedResaleListing(
+  pool: Pool,
+  listingId: string,
+  holdId: string,
+) {
+  return verifyPrivateListing(pool, listingId, holdId, true);
 }
 export type CheckoutProof = NonNullable<
   Awaited<ReturnType<typeof verifyCheckoutListing>>

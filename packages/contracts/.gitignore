@@ -20,6 +20,8 @@
 .env
 .env.*
 !.env.example
+!.env.*.example
+
 
 # Hardhat coverage reports
 /coverage
@@ -29,3 +31,5 @@
 
 # Snapshot cheatcodes output
 /snapshots
+
+

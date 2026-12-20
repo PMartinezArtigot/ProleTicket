@@ -19,7 +19,8 @@
     "resale-deployments:sync": "tsx src/blockchain/syncResaleDeployments.ts --sync",
     "resale-deployments:grant": "tsx src/blockchain/syncResaleDeployments.ts --grant",
     "resale-deployments:check": "tsx src/blockchain/syncResaleDeployments.ts --check",
-    "resale-listing-relayer": "node --import tsx src/blockchain/resaleListingWorker.ts"
+    "resale-listing-relayer": "node --import tsx src/blockchain/resaleListingWorker.ts",
+    "resale-settlement-relayer": "node --import tsx src/blockchain/resaleSettlementWorker.ts"
   },
   "keywords": [],
   "author": "",

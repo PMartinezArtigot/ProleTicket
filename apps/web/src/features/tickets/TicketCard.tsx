@@ -27,7 +27,12 @@ export default function TicketCard({
         </div>
         <h2>{t.title}</h2>
         <p>{t.venue}</p>
-        <p className="ptt-status">{state}</p>
+        <p className="ptt-status">
+          {state} ·{" "}
+          {t.purchaseSource === "RESALE"
+            ? "Resale purchase"
+            : "Primary purchase"}
+        </p>
       </header>
       <div className="ptt-ticket-body">
         <h3>{t.category}</h3>
@@ -42,12 +47,19 @@ export default function TicketCard({
         ) : (
           <p>General admission · No assigned seat</p>
         )}
-        <p className="ptt-note">Ownership verified at the displayed blockchain snapshot.</p>
+        <p className="ptt-note">
+          Ownership verified at the displayed blockchain snapshot.
+        </p>
         <div className="pts-sell-action">
           <button
             type="button"
             className="ptt-secondary"
-            disabled={busy || t.state !== "ISSUED" || t.redeemed || t.eventStatus !== "PUBLISHED"}
+            disabled={
+              busy ||
+              t.state !== "ISSUED" ||
+              t.redeemed ||
+              t.eventStatus !== "PUBLISHED"
+            }
             onClick={onSell}
           >
             Sell ticket
