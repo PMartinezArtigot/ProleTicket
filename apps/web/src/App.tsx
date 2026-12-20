@@ -7,6 +7,8 @@ import EventCatalogue from "./features/catalogue/EventCatalogue";
 import EventDetails from "./features/catalogue/EventDetails";
 import CheckoutPage from "./features/checkout/CheckoutPage";
 import MyTickets from "./features/tickets/MyTickets";
+import ResaleCatalogue from './features/resaleCatalogue/ResaleCatalogue';
+import ResaleListingDetail from './features/resaleCatalogue/ResaleListingDetail';
 
 import "./App.css";
 
@@ -39,7 +41,9 @@ export default function App() {
                 <Link to="/catalogue">
                     Explore events
                 </Link>
-
+                <Link to="/resale">
+                    Resale tickets
+                </Link>
                 <Link to="/workspace">
                     My workspace
                 </Link>
@@ -80,7 +84,15 @@ export default function App() {
                 <Route
                     path="/my-tickets"
                 element={<MyTickets />}
-/>
+                />
+                <Route 
+                    path="/resale" 
+                    element={<ResaleCatalogue />}
+                 />
+                <Route 
+                    path="/resale/:listingId"
+                    element={<ResaleListingDetail />} 
+                />
             </Routes>
         </>
     );

@@ -32,6 +32,8 @@ import { createMyTicketsRouter } from "./routes/myTickets.js";
 
 import { createSellerListingsRouter } from "./routes/sellerListings.js";
 
+import { createPublicResaleRouter } from './routes/publicResale.js';
+
 const { Pool } = pg;
 
 const app = express();
@@ -142,6 +144,11 @@ app.use(
 app.use(
     "/api/resale-listings", 
     createSellerListingsRouter(pool)
+);
+
+app.use(
+    '/api/public/resale',
+    createPublicResaleRouter(pool)
 );
 
 // ------------------------------------------------------------
