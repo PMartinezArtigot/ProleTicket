@@ -12,6 +12,7 @@ import { RELAYER } from "./resaleDeployments.js";
 import { verifiedResaleRegistry } from "./resaleDeploymentRegistry.js";
 import type { RegisteredMarket } from "./resaleDeploymentRegistry.js";
 import { equalHex } from "./resaleIntents.js";
+import { reconcileExpiredResaleListings } from "./resaleExpiry.js";
 import { verifyPendingListingAuthorization } from "../services/resaleAuthorization.js";
 import {
   bufferedListingGas,
@@ -414,20 +415,17 @@ export async function listingCycle(
     attempts.rows.length <= 1,
     "Multiple unresolved relayer attempts",
   );
+  // Reconcile independent expired listings even while another listing awaits
+  // a receipt. The SQL guard never expires or reverses unresolved signed work.
+  for (const expired of await reconcileExpiredResaleListings(db, ids)) {
+    if (expired.result === "EXPIRED") {
+      console.log(`[Resale listing] ${expired.id}: expiry reconciled`);
+    }
+  }
   if (attempts.rows[0]) {
     await recover(db, v, config.account, attempts.rows[0]);
     return;
   }
-  // Expire only unsigned pending work. Active listings and buyer/cancellation holds are not touched.
-  const expired = await db.query<{ id: string }>(
-    `SELECT l.id FROM resale_listings l WHERE l.marketplace_uuid=ANY($1::uuid[])
-    AND l.status='PENDING' AND l.signature_deadline<=clock_timestamp()
-    AND NOT EXISTS(SELECT 1 FROM resale_transaction_attempts a WHERE a.listing_uuid=l.id)
-    ORDER BY l.signature_deadline LIMIT 50`,
-    [ids],
-  );
-  for (const { id } of expired.rows)
-    await db.query("SELECT expire_resale_listing($1)", [id]);
   const jobs = await db.query<{ id: string }>(
     `SELECT l.id FROM resale_listings l WHERE l.marketplace_uuid=ANY($1::uuid[])
     AND l.status='PENDING' AND l.signature_deadline>clock_timestamp() AND resale_active_customer(l.seller_user_id,l.seller_wallet)

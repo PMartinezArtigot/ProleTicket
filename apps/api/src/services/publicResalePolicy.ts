@@ -112,7 +112,9 @@ export function publicResaleListing(x: PublicListingFields) {
       : null,
     currency: "EUR" as const,
     availability: "AVAILABLE" as const,
-    checkoutEnabled: false as const,
+    checkoutEnabled:
+      process.env.NODE_ENV === "development" &&
+      process.env.MOCK_PAYMENTS_ONLY === "true",
   };
 }
 export type PublicResaleListing = ReturnType<typeof publicResaleListing>;

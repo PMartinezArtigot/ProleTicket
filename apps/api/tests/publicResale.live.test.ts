@@ -71,7 +71,11 @@ test(
           "checkoutEnabled",
         ].sort(),
       );
-      assert.equal(found.checkoutEnabled, false);
+      assert.equal(
+        found.checkoutEnabled,
+        process.env.NODE_ENV === "development" &&
+          process.env.MOCK_PAYMENTS_ONLY === "true",
+      );
     } finally {
       await pool.end();
     }

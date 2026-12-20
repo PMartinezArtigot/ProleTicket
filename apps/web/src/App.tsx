@@ -9,6 +9,7 @@ import CheckoutPage from "./features/checkout/CheckoutPage";
 import MyTickets from "./features/tickets/MyTickets";
 import ResaleCatalogue from './features/resaleCatalogue/ResaleCatalogue';
 import ResaleListingDetail from './features/resaleCatalogue/ResaleListingDetail';
+import ResaleCheckoutPage from './features/resaleCheckout/ResaleCheckoutPage';
 
 import "./App.css";
 
@@ -92,6 +93,10 @@ export default function App() {
                 <Route 
                     path="/resale/:listingId"
                     element={<ResaleListingDetail />} 
+                />
+                <Route
+                    path="/resale/:listingId/checkout"
+                    element={<ResaleCheckoutPage />}
                 />
             </Routes>
         </>

@@ -34,6 +34,8 @@ import { createSellerListingsRouter } from "./routes/sellerListings.js";
 
 import { createPublicResaleRouter } from './routes/publicResale.js';
 
+import { createResaleCheckoutRouter } from './routes/resaleCheckout.js';
+
 const { Pool } = pg;
 
 const app = express();
@@ -149,6 +151,11 @@ app.use(
 app.use(
     '/api/public/resale',
     createPublicResaleRouter(pool)
+);
+
+app.use(
+  '/api/resale-checkout',
+   createResaleCheckoutRouter(pool)
 );
 
 // ------------------------------------------------------------

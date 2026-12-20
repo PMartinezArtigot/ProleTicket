@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { parseAbi, parseEventLogs, zeroHash } from "viem";
 import type { Address, Hex } from "viem";
 import { publicClient } from "../blockchain/client.js";
@@ -34,6 +34,7 @@ const policyAbi = parseAbi([
 interface Row extends SignedListingEvidence {
   id: string;
   marketplace_uuid: string;
+  seller_user_id: string;
   ticket_deployment_uuid: string;
   manager_uuid: string;
   deployment_id: string;
@@ -81,9 +82,7 @@ interface Row extends SignedListingEvidence {
   registration_confirmed: boolean | null;
 }
 export interface PublicResaleReader {
-  list(
-    query: PublicResaleQuery,
-  ): Promise<{
+  list(query: PublicResaleQuery): Promise<{
     listings: PublicResaleListing[];
     nextAfter: string | null;
     verifiedBlock: string;
@@ -117,7 +116,7 @@ const source = `FROM resale_available_listings available
  AND l.seller_wallet=coalesce(h.buyer_wallet,o.customer_wallet)::text
  AND l.owner_generation=coalesce(h.generation,0)
  AND NOT EXISTS(SELECT 1 FROM resale_transaction_attempts p WHERE p.listing_uuid=l.id AND p.status='SIGNED')`;
-const select = `SELECT l.id,l.marketplace_uuid,l.token_id::text,l.seller_wallet,l.listing_hash,l.price_minor::text,l.intent_nonce::text,
+const select = `SELECT l.id,l.marketplace_uuid,l.seller_user_id,l.token_id::text,l.seller_wallet,l.listing_hash,l.price_minor::text,l.intent_nonce::text,
  l.signature,extract(epoch FROM l.expires_at)::bigint::text AS expires,
  extract(epoch FROM l.signature_deadline)::bigint::text AS deadline,l.verified_block_number::text,l.verified_block_hash,
  a.deployment_id,a.signer,a.nonce::text,a.transaction_hash,a.signed_transaction,a.gas_limit::text,a.gas_price_wei::text,
@@ -129,7 +128,7 @@ const select = `SELECT l.id,l.marketplace_uuid,l.token_id::text,l.seller_wallet,
  c.max_resale_price_minor::text AS resale_cap,c.benefits_mask,c.assigned_seating,
  s.seat_key AS registered_key,s.section_code,s.row_label,s.seat_label,s.registration_confirmed
  ${source}`;
-async function clock(pool: Pool) {
+async function clock(pool: Pool | PoolClient) {
   return BigInt(
     (
       await pool.query<{ seconds: string }>(
@@ -489,4 +488,52 @@ export function createPublicResaleReader(pool: Pool): PublicResaleReader {
         : null;
     },
   };
+}
+
+// Internal checkout proof. Do not mount this as a public endpoint or serialize its result.
+// A held listing is hidden from the catalogue; only its own live BUY hold may replace that filter.
+const heldSelect = select.replace(
+  "FROM resale_available_listings available\n JOIN resale_listings l ON l.id=available.id",
+  "FROM resale_listings l JOIN resale_reservations hold ON hold.listing_uuid=l.id",
+);
+export async function verifyCheckoutListing(
+  pool: Pool,
+  listingId: string,
+  holdId?: string,
+) {
+  const s = await snapshot(pool);
+  const r = (
+    await pool.query<Row>(
+      holdId
+        ? heldSelect +
+            " AND l.id=$2 AND hold.id=$3 AND hold.kind='BUY' AND hold.status='HELD' AND hold.expires_at>clock_timestamp() AND l.status='ACTIVE' AND l.expires_at>clock_timestamp()"
+        : select + " AND l.id=$2",
+      holdId ? [s.ids, listingId, holdId] : [s.ids, listingId],
+    )
+  ).rows[0];
+  if (!r) return null;
+  const listing = await verify(s.v, r, s.time, s.wall);
+  if (!listing) return null;
+  const market = s.v.markets.find((m) => m.id === r.marketplace_uuid)!;
+  return {
+    listing,
+    market,
+    sellerUserId: r.seller_user_id,
+    sellerWallet: r.seller_wallet,
+    listingHash: r.listing_hash,
+    blockNumber: s.v.parent.versions.v2.blockNumber,
+    blockHash: s.v.parent.versions.v2.blockHash,
+  };
+}
+export type CheckoutProof = NonNullable<
+  Awaited<ReturnType<typeof verifyCheckoutListing>>
+>;
+// Use after the caller has acquired the listing lock and rechecked the hold.
+export async function assertCheckoutHead(p: CheckoutProof, db: PoolClient) {
+  const head = await publicClient.getBlock({ blockTag: "latest" });
+  proof(head.number === p.blockNumber && equalHex(head.hash, p.blockHash));
+  proof(
+    BigInt(p.listing.expiresAt) > (await clock(db)) &&
+      BigInt(p.listing.expiresAt) > head.timestamp,
+  );
 }

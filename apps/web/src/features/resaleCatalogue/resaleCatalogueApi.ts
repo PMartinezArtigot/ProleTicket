@@ -15,7 +15,7 @@ export interface PublicListing {
   seat: { section: string; row: string; label: string } | null;
   currency: "EUR";
   availability: "AVAILABLE";
-  checkoutEnabled: false;
+  checkoutEnabled: boolean;
 }
 export interface ListingPage {
   listings: PublicListing[];

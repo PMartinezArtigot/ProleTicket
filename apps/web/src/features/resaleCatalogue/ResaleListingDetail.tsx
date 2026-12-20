@@ -96,10 +96,20 @@ function Detail({ id }: { id: string }) {
               <p>
                 No ticket is reserved at this stage. Availability may change.
               </p>
-              <button className="ptrc-primary" disabled>
-                Continue to checkout
-              </button>
-              <p className="ptrc-muted">Resale checkout is not enabled yet.</p>
+              {l.checkoutEnabled ? (
+                <Link className="ptrc-primary" to={`/resale/${l.id}/checkout`}>
+                  Continue to checkout
+                </Link>
+              ) : (
+                <>
+                  <button className="ptrc-primary" disabled>
+                    Continue to checkout
+                  </button>
+                  <p className="ptrc-muted">
+                    Checkout is available only in the local mock environment.
+                  </p>
+                </>
+              )}
             </section>
           </div>
         </>

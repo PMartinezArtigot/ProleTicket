@@ -74,7 +74,11 @@ test("public projection exposes only whitelisted ticket facts", () => {
   for (const field of Object.keys(privateExtras))
     assert.equal(field in fixture, false);
   assert.deepEqual(fixture.seat, { section: "A", row: "2", label: "14" });
-  assert.equal(fixture.checkoutEnabled, false);
+  assert.equal(
+    fixture.checkoutEnabled,
+    process.env.NODE_ENV === "development" &&
+      process.env.MOCK_PAYMENTS_ONLY === "true",
+  );
   assert.equal(fixture.currency, "EUR");
   assert.deepEqual(
     Object.keys(fixture).sort(),
