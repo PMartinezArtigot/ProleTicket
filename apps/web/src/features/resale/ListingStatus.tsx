@@ -41,9 +41,10 @@ export default function ListingStatus({ listing: l }: { listing: Listing }) {
       </dl>
       {l.status === "PENDING" && l.registration === "AWAITING_RELAY" && (
         <p className="pts-note">
-          Your request is saved. The ticket remains yours until a future resale settles. Blockchain listing
-          registration arrives in S3-06. A request with no signed blockchain transaction can expire when
-          checked after its authorization deadline.
+          Your request is saved. The ticket remains yours until a future resale
+          settles. The sponsored relayer registers it on the blockchain. Refresh
+          listings to check confirmation. An unsigned request can expire after
+          its authorization deadline.
         </p>
       )}
     </article>

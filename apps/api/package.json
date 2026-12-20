@@ -18,7 +18,8 @@
     "primary-issuance:once": "tsx src/blockchain/primaryIssuanceWorker.ts --once",
     "resale-deployments:sync": "tsx src/blockchain/syncResaleDeployments.ts --sync",
     "resale-deployments:grant": "tsx src/blockchain/syncResaleDeployments.ts --grant",
-    "resale-deployments:check": "tsx src/blockchain/syncResaleDeployments.ts --check"
+    "resale-deployments:check": "tsx src/blockchain/syncResaleDeployments.ts --check",
+    "resale-listing-relayer": "node --import tsx src/blockchain/resaleListingWorker.ts"
   },
   "keywords": [],
   "author": "",

@@ -29,7 +29,11 @@ import {
   RESALE_CHAIN_ID,
   ResaleIntentError,
 } from "../blockchain/resaleIntents.js";
-import type { CancelIntent, ListIntent, MarketBinding } from "../blockchain/resaleIntents.js";
+import type {
+  CancelIntent,
+  ListIntent,
+  MarketBinding,
+} from "../blockchain/resaleIntents.js";
 
 // The actor MUST come from requireSession/requireRole, never from a request body.
 // The next API stage must re-read the session before committing any write.
@@ -58,26 +62,39 @@ async function assertActive(db: Pool | PoolClient, a: ResaleActor) {
     "Connect and sign in as a local customer",
     403,
   );
-  const r = await db.query<{ active: boolean }>("SELECT resale_active_customer($1,$2) AS active", [
-    parseIntent(uuidSchema, a.userId),
-    lower(parseIntent(walletSchema, a.address)),
-  ]);
-  requireIntent(r.rows[0]?.active, "Customer or wallet is no longer eligible", 403);
+  const r = await db.query<{ active: boolean }>(
+    "SELECT resale_active_customer($1,$2) AS active",
+    [
+      parseIntent(uuidSchema, a.userId),
+      lower(parseIntent(walletSchema, a.address)),
+    ],
+  );
+  requireIntent(
+    r.rows[0]?.active,
+    "Customer or wallet is no longer eligible",
+    403,
+  );
 }
 async function current(registry: Registry) {
   await assertVersionSnapshots(registry.parent.versions);
   const snapshot = registry.parent.versions.v2;
   const head = await publicClient.getBlock({ blockTag: "latest" });
   requireIntent(
-    head.number === snapshot.blockNumber && equalHex(head.hash, snapshot.blockHash),
+    head.number === snapshot.blockNumber &&
+      equalHex(head.hash, snapshot.blockHash),
     "Blockchain advanced during authorization; retry",
     503,
   );
   return head.timestamp;
 }
-async function readOnly<T>(pool: Pool, a: ResaleActor, fn: (db: PoolClient, v: Registry) => Promise<T>) {
+async function readOnly<T>(
+  pool: Pool,
+  a: ResaleActor,
+  fn: (db: PoolClient, v: Registry) => Promise<T>,
+) {
   requireIntent(
-    process.env.NODE_ENV === "development" && process.env.MOCK_PAYMENTS_ONLY === "true",
+    process.env.NODE_ENV === "development" &&
+      process.env.MOCK_PAYMENTS_ONLY === "true",
     "Resale authorization is available only in the local mock development environment",
     503,
   );
@@ -155,7 +172,9 @@ async function origin(db: PoolClient, id: string, a: ResaleActor) {
   );
   const row = r.rows[0];
   requireIntent(
-    row && row.current_user === a.userId && equalHex(row.current_wallet, a.address),
+    row &&
+      row.current_user === a.userId &&
+      equalHex(row.current_wallet, a.address),
     "Current ticket not found",
     404,
   );
@@ -198,13 +217,20 @@ export function checkSellerState(s: SellerState) {
     503,
   );
 }
-export function checkListingTerms(s: SellerState, price: bigint, expires: bigint) {
+export function checkListingTerms(
+  s: SellerState,
+  price: bigint,
+  expires: bigint,
+) {
   checkSellerState(s);
   requireIntent(
     s.liveListings === 0n && s.listingStatus !== 1 && s.listingStatus !== 6,
     "Ticket already has a listing or pending registration",
   );
-  requireIntent(price >= 0n && price <= s.priceCap, "Price exceeds the ticket's resale ceiling");
+  requireIntent(
+    price >= 0n && price <= s.priceCap,
+    "Price exceeds the ticket's resale ceiling",
+  );
   requireIntent(
     expires <= s.resaleEnds && expires > s.chainTime && expires > s.dbTime,
     "Invalid listing expiry",
@@ -218,10 +244,15 @@ export function checkCancellationTerms(
 ) {
   checkSellerState(s);
   requireIntent(
-    s.liveListings === 1n && s.listingStatus === 1 && equalHex(s.latestId, listingId),
+    s.liveListings === 1n &&
+      s.listingStatus === 1 &&
+      equalHex(s.latestId, listingId),
     "Listing is no longer active",
   );
-  requireIntent(s.nonce === listingNonce + 1n && !quoteUsed, "Cancellation authorization is stale");
+  requireIntent(
+    s.nonce === listingNonce + 1n && !quoteUsed,
+    "Cancellation authorization is stale",
+  );
 }
 
 async function loadSeller(
@@ -232,7 +263,9 @@ async function loadSeller(
   enforceEligibility = true,
 ) {
   const row = await origin(db, id, a);
-  const market = v.markets.find((m) => m.ticket_deployment_uuid === row.ticket_deployment_uuid);
+  const market = v.markets.find(
+    (m) => m.ticket_deployment_uuid === row.ticket_deployment_uuid,
+  );
   requireIntent(market, "No current marketplace for this ticket", 404);
   const adapter = createTicketAdapter(v.parent, row.manager_uuid);
   requireIntent(
@@ -249,19 +282,56 @@ async function loadSeller(
     deploymentKey: market.deployment_key,
   };
   const tokenId = BigInt(row.token_id);
-  const o = { address: binding.marketplace, abi: resaleIntentAbi, blockNumber } as const;
-  const p = { address: adapter.deployment.manager_contract_address, abi: policyAbi, blockNumber } as const;
-  const [ticket, orderToken, nonce, latestId, policy, resaleOpen, code, receipt] = await Promise.all([
+  const o = {
+    address: binding.marketplace,
+    abi: resaleIntentAbi,
+    blockNumber,
+  } as const;
+  const p = {
+    address: adapter.deployment.manager_contract_address,
+    abi: policyAbi,
+    blockNumber,
+  } as const;
+  const [
+    ticket,
+    orderToken,
+    nonce,
+    latestId,
+    policy,
+    resaleOpen,
+    code,
+    receipt,
+  ] = await Promise.all([
     adapter.getTicket(tokenId),
     adapter.getOrderToken(row.order_hash),
-    publicClient.readContract({ ...o, functionName: "nonces", args: [tokenId] }),
-    publicClient.readContract({ ...o, functionName: "latestListingId", args: [tokenId] }),
-    publicClient.readContract({ ...p, functionName: "getPolicy", args: [BigInt(row.event_id)] }),
-    publicClient.readContract({ ...p, functionName: "isResaleOpen", args: [BigInt(row.event_id)] }),
+    publicClient.readContract({
+      ...o,
+      functionName: "nonces",
+      args: [tokenId],
+    }),
+    publicClient.readContract({
+      ...o,
+      functionName: "latestListingId",
+      args: [tokenId],
+    }),
+    publicClient.readContract({
+      ...p,
+      functionName: "getPolicy",
+      args: [BigInt(row.event_id)],
+    }),
+    publicClient.readContract({
+      ...p,
+      functionName: "isResaleOpen",
+      args: [BigInt(row.event_id)],
+    }),
     publicClient.getCode({ address: a.address, blockNumber }),
     publicClient.getTransactionReceipt({ hash: row.transaction_hash }),
   ]);
-  requireIntent(!code || code === "0x", "Only standard externally owned MetaMask wallets are supported", 400);
+  requireIntent(
+    !code || code === "0x",
+    "Only standard externally owned MetaMask wallets are supported",
+    400,
+  );
   requireIntent(
     ticket &&
       orderToken === tokenId &&
@@ -317,7 +387,11 @@ async function loadSeller(
     "Resale schedule mismatch",
     503,
   );
-  const latest = await publicClient.readContract({ ...o, functionName: "getListing", args: [latestId] });
+  const latest = await publicClient.readContract({
+    ...o,
+    functionName: "getListing",
+    args: [latestId],
+  });
   const chainTime = await current(v);
   const state: SellerState = {
     tokenId,
@@ -351,12 +425,19 @@ function checkSubmittedBinding(
     "Authorization belongs to another deployment or nonce",
   );
 }
-async function checkFresh(db: PoolClient, v: Registry, deadline: bigint, limit: bigint) {
+async function checkFresh(
+  db: PoolClient,
+  v: Registry,
+  deadline: bigint,
+  limit: bigint,
+) {
   checkDeadline(deadline, await current(v), await dbClock(db), limit);
 }
 function response(
   c: SellerContext,
-  data: ReturnType<typeof listingTypedData> | ReturnType<typeof cancellationTypedData>,
+  data:
+    | ReturnType<typeof listingTypedData>
+    | ReturnType<typeof cancellationTypedData>,
 ) {
   return {
     marketplaceId: c.market.id,
@@ -372,10 +453,24 @@ function response(
 }
 
 // A read-only preflight for the seller UI. Even a blocked result requires current native ownership.
-export async function inspectListingEligibility(pool: Pool, a: ResaleActor, primaryOrderId: string) {
+export async function inspectListingEligibility(
+  pool: Pool,
+  a: ResaleActor,
+  primaryOrderId: string,
+) {
   return readOnly(pool, a, async (db, v) => {
-    const c = await loadSeller(db, v, a, parseIntent(uuidSchema, primaryOrderId), false);
-    requireIntent(equalHex(c.state.holder, a.address), "Current ticket not found", 404);
+    const c = await loadSeller(
+      db,
+      v,
+      a,
+      parseIntent(uuidSchema, primaryOrderId),
+      false,
+    );
+    requireIntent(
+      equalHex(c.state.holder, a.address),
+      "Current ticket not found",
+      404,
+    );
     let reason: string | null = null;
     try {
       checkListingTerms(c.state, 0n, c.state.resaleEnds);
@@ -405,7 +500,11 @@ export async function inspectListingEligibility(pool: Pool, a: ResaleActor, prim
 }
 
 // Authorization remains read-only. The protected listing service handles persistence.
-export async function prepareListingAuthorization(pool: Pool, a: ResaleActor, raw: unknown) {
+export async function prepareListingAuthorization(
+  pool: Pool,
+  a: ResaleActor,
+  raw: unknown,
+) {
   const r = parseIntent(listRequestSchema, raw);
   return readOnly(pool, a, async (db, v) => {
     const c = await loadSeller(db, v, a, r.primaryOrderId);
@@ -424,7 +523,11 @@ export async function prepareListingAuthorization(pool: Pool, a: ResaleActor, ra
     const data = listingTypedData(c.binding, intent);
     requireIntent(
       equalHex(
-        await publicClient.readContract({ ...c.o, functionName: "listingDigest", args: [intent] }),
+        await publicClient.readContract({
+          ...c.o,
+          functionName: "listingDigest",
+          args: [intent],
+        }),
         intentDigest(data),
       ),
       "Listing typed-data digest differs from deployed contract",
@@ -439,7 +542,30 @@ export async function prepareListingAuthorization(pool: Pool, a: ResaleActor, ra
     };
   });
 }
-export async function verifyListingAuthorization(pool: Pool, a: ResaleActor, raw: unknown) {
+export async function verifyListingAuthorization(
+  pool: Pool,
+  a: ResaleActor,
+  raw: unknown,
+) {
+  return verifyListing(pool, a, raw);
+}
+
+// Internal worker path only. The public verification path still requires zero live listings.
+export async function verifyPendingListingAuthorization(
+  pool: Pool,
+  a: ResaleActor,
+  raw: unknown,
+  listingId: string,
+) {
+  return verifyListing(pool, a, raw, parseIntent(uuidSchema, listingId));
+}
+
+async function verifyListing(
+  pool: Pool,
+  a: ResaleActor,
+  raw: unknown,
+  pendingId?: string,
+) {
   const r = parseIntent(signedListSchema, raw);
   return readOnly(pool, a, async (db, v) => {
     const c = await loadSeller(db, v, a, r.primaryOrderId);
@@ -452,13 +578,62 @@ export async function verifyListingAuthorization(pool: Pool, a: ResaleActor, raw
       nonce: c.state.nonce,
       deadline: BigInt(r.deadline),
     };
-    checkListingTerms(c.state, intent.priceMinor, intent.expiresAt);
-    checkDeadline(intent.deadline, c.state.chainTime, c.state.dbTime, intent.expiresAt);
+    if (pendingId) {
+      const row = await db.query(
+        `SELECT 1 FROM resale_listings l WHERE l.id=$1 AND l.status='PENDING'
+          AND l.primary_order_uuid=$2 AND l.marketplace_uuid=$3
+          AND l.seller_user_id=$4 AND l.seller_wallet=$5 AND l.owner_generation=$6
+          AND l.token_id=$7 AND l.intent_nonce=$8 AND l.price_minor=$9
+          AND extract(epoch FROM l.expires_at)=$10::numeric
+          AND extract(epoch FROM l.signature_deadline)=$11::numeric
+          AND l.signature=$12 AND l.listing_hash=$13
+          AND NOT EXISTS(SELECT 1 FROM resale_transaction_attempts t WHERE t.listing_uuid=l.id)`,
+        [
+          pendingId,
+          c.row.id,
+          c.market.id,
+          a.userId,
+          lower(a.address),
+          c.row.owner_generation,
+          c.row.token_id,
+          intent.nonce.toString(),
+          r.priceMinor,
+          r.expiresAt,
+          r.deadline,
+          r.signature,
+          intentDigest(listingTypedData(c.binding, intent)),
+        ],
+      );
+      requireIntent(
+        row.rowCount === 1 && c.state.liveListings === 1n,
+        "Pending listing changed",
+      );
+      checkListingTerms(
+        { ...c.state, liveListings: 0n },
+        intent.priceMinor,
+        intent.expiresAt,
+      );
+    } else {
+      checkListingTerms(c.state, intent.priceMinor, intent.expiresAt);
+    }
+    checkDeadline(
+      intent.deadline,
+      c.state.chainTime,
+      c.state.dbTime,
+      intent.expiresAt,
+    );
     const data = listingTypedData(c.binding, intent);
-    const { signature, digest } = await verifySellerSignature(data, r.signature);
+    const { signature, digest } = await verifySellerSignature(
+      data,
+      r.signature,
+    );
     requireIntent(
       equalHex(
-        await publicClient.readContract({ ...c.o, functionName: "listingDigest", args: [intent] }),
+        await publicClient.readContract({
+          ...c.o,
+          functionName: "listingDigest",
+          args: [intent],
+        }),
         digest,
       ),
       "Listing typed-data digest differs from deployed contract",
@@ -471,7 +646,11 @@ export async function verifyListingAuthorization(pool: Pool, a: ResaleActor, raw
       args: [intent, signature],
       account: RELAYER,
     });
-    requireIntent(equalHex(simulation.result, digest), "Listing simulation digest mismatch", 503);
+    requireIntent(
+      equalHex(simulation.result, digest),
+      "Listing simulation digest mismatch",
+      503,
+    );
     await checkFresh(db, v, intent.deadline, intent.expiresAt);
     return {
       ...response(c, data),
@@ -575,10 +754,18 @@ async function loadCancellation(
     503,
   );
   const [used, block] = await Promise.all([
-    publicClient.readContract({ ...c.o, functionName: "usedCancellationQuotes", args: [q.quote_hash] }),
+    publicClient.readContract({
+      ...c.o,
+      functionName: "usedCancellationQuotes",
+      args: [q.quote_hash],
+    }),
     publicClient.getBlock({ blockNumber: BigInt(q.quote_block) }),
   ]);
-  requireIntent(equalHex(block.hash, q.quote_block_hash), "Cancellation quote block is not canonical", 503);
+  requireIntent(
+    equalHex(block.hash, q.quote_block_hash),
+    "Cancellation quote block is not canonical",
+    503,
+  );
   checkCancellationTerms(c.state, q.listing_hash, used, BigInt(q.intent_nonce));
   const limit = min(
     BigInt(q.listing_expires),
@@ -588,7 +775,11 @@ async function loadCancellation(
   );
   return { c, q, limit };
 }
-export async function prepareCancellationAuthorization(pool: Pool, a: ResaleActor, raw: unknown) {
+export async function prepareCancellationAuthorization(
+  pool: Pool,
+  a: ResaleActor,
+  raw: unknown,
+) {
   const r = parseIntent(cancelRequestSchema, raw);
   return readOnly(pool, a, async (db, v) => {
     const { c, q, limit } = await loadCancellation(db, v, a, r);
@@ -601,7 +792,11 @@ export async function prepareCancellationAuthorization(pool: Pool, a: ResaleActo
     const data = cancellationTypedData(c.binding, a.address, intent);
     requireIntent(
       equalHex(
-        await publicClient.readContract({ ...c.o, functionName: "cancellationDigest", args: [intent] }),
+        await publicClient.readContract({
+          ...c.o,
+          functionName: "cancellationDigest",
+          args: [intent],
+        }),
         intentDigest(data),
       ),
       "Cancellation typed-data digest differs from deployed contract",
@@ -618,7 +813,11 @@ export async function prepareCancellationAuthorization(pool: Pool, a: ResaleActo
     };
   });
 }
-export async function verifyCancellationAuthorization(pool: Pool, a: ResaleActor, raw: unknown) {
+export async function verifyCancellationAuthorization(
+  pool: Pool,
+  a: ResaleActor,
+  raw: unknown,
+) {
   const r = parseIntent(signedCancelSchema, raw);
   return readOnly(pool, a, async (db, v) => {
     const { c, q, limit } = await loadCancellation(db, v, a, r);
@@ -631,10 +830,17 @@ export async function verifyCancellationAuthorization(pool: Pool, a: ResaleActor
     };
     checkDeadline(intent.deadline, c.state.chainTime, c.state.dbTime, limit);
     const data = cancellationTypedData(c.binding, a.address, intent);
-    const { signature, digest } = await verifySellerSignature(data, r.signature);
+    const { signature, digest } = await verifySellerSignature(
+      data,
+      r.signature,
+    );
     requireIntent(
       equalHex(
-        await publicClient.readContract({ ...c.o, functionName: "cancellationDigest", args: [intent] }),
+        await publicClient.readContract({
+          ...c.o,
+          functionName: "cancellationDigest",
+          args: [intent],
+        }),
         digest,
       ),
       "Cancellation typed-data digest differs from deployed contract",
