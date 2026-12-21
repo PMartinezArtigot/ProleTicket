@@ -1,0 +1,37 @@
+.ptc-panel {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid #8794a8;
+  border-radius: 0.75rem;
+  min-width: 0;
+}
+.ptc-payment {
+  display: grid;
+  gap: 0.9rem;
+  max-width: 38rem;
+  min-width: 0;
+}
+.ptc-payment label {
+  display: grid;
+  gap: 0.45rem;
+}
+.ptc-payment select {
+  font: inherit;
+  color: inherit;
+  background: Canvas;
+  border: 1px solid #8794a8;
+  border-radius: 0.5rem;
+  padding: 0.65rem;
+  max-width: 100%;
+}
+.ptc-payment .ptc-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  line-height: 1.5;
+}
+.ptc-consent input {
+  flex: 0 0 auto;
+  margin-top: 0.25rem;
+}

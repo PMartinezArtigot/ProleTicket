@@ -27,6 +27,11 @@ import type {
   SignedListingEvidence,
 } from "./resaleListingPolicy.js";
 
+import {
+  prepareCancellationAttempt,
+  recoverCancellationAttempt,
+} from "./resaleCancellationRelayer.js";
+
 type Registry = Awaited<ReturnType<typeof verifiedResaleRegistry>>;
 type Account = ReturnType<typeof privateKeyToAccount>;
 interface Listing {
@@ -52,6 +57,8 @@ interface Attempt extends SignedListingEvidence {
   listing_uuid: string;
   deployment_id: string;
   operation: string;
+  reservation_uuid: string | null;
+  eth_eur_minor: string;
 }
 const fields = `l.*,extract(epoch FROM l.signature_deadline)::bigint::text AS deadline,
   extract(epoch FROM l.expires_at)::bigint::text AS expires`;
@@ -423,7 +430,32 @@ export async function listingCycle(
     }
   }
   if (attempts.rows[0]) {
-    await recover(db, v, config.account, attempts.rows[0]);
+    const attempt = attempts.rows[0];
+    if (attempt.operation === "CANCEL")
+      await recoverCancellationAttempt(pool, db, v, config.account, attempt);
+    else await recover(db, v, config.account, attempt);
+    return;
+  }
+  const cancellation = (
+    await db.query<{ id: string }>(
+      `SELECT r.id FROM resale_reservations r JOIN resale_listings l ON l.id=r.listing_uuid
+    JOIN resale_cancellations c ON c.reservation_uuid=r.id
+    WHERE l.marketplace_uuid=ANY($1::uuid[]) AND l.status='ACTIVE' AND r.kind='CANCEL' AND r.status='CAPTURED'
+    AND least(r.expires_at,c.signature_deadline)>clock_timestamp()+interval '5 seconds'
+    AND resale_active_customer(r.actor_user_id,r.actor_wallet)
+    AND NOT EXISTS(SELECT 1 FROM resale_transaction_attempts a WHERE a.reservation_uuid=r.id)
+    ORDER BY c.signature_deadline,r.id LIMIT 1`,
+      [ids],
+    )
+  ).rows[0];
+  if (cancellation) {
+    await prepareCancellationAttempt(
+      pool,
+      db,
+      v,
+      config.account,
+      cancellation.id,
+    );
     return;
   }
   const jobs = await db.query<{ id: string }>(

@@ -146,3 +146,10 @@
     width: 100%;
   }
 }
+
+.pts-listing-actions {
+  display: grid;
+  gap: 0.65rem;
+  align-content: start;
+  min-width: 0;
+}

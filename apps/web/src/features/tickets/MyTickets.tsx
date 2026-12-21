@@ -4,7 +4,7 @@ import { useAccount } from "wagmi";
 import TicketCard from "./TicketCard";
 import SellerListingPanel from "../resale/SellerListingPanel";
 import SellerHistory from "../resale/SellerHistory";
-import type { TicketReference } from "../resale/resaleApi";
+import type { Listing, TicketReference } from "../resale/resaleApi";
 import {
   matchingSession,
   fetchTickets,
@@ -28,6 +28,7 @@ function Tickets({
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [selection, setSelection] = useState<TicketReference | null>(null);
+  const [cancellation, setCancellation] = useState<Listing | null>(null);
   const closeListing = useCallback(() => setSelection(null), []);
   const active = useRef(false),
     locked = useRef(false),
@@ -107,6 +108,7 @@ function Tickets({
           </button>
           <Link to="/checkout">My orders</Link>
           <p className="ptt-note">
+            Active listings have a Manage cancellation button on the ticket.
             Private ticket details clear when you switch away. Reload to verify
             ownership again. An in-progress resale authorization stays in memory
             until you submit or close it.
@@ -144,7 +146,8 @@ function Tickets({
                 <TicketCard
                   key={`${t.orderId}:${t.ownerGeneration}`}
                   ticket={t}
-                  busy={busy || selection !== null}
+                  busy={busy || selection !== null || cancellation !== null}
+                  onManage={setCancellation}
                   onSell={() =>
                     setSelection({
                       orderId: t.orderId,
@@ -175,7 +178,18 @@ function Tickets({
         </>
       )}
       {address && chainId === 31337 && (
-        <SellerHistory address={address} chainId={chainId} />
+        <SellerHistory
+          address={address}
+          chainId={chainId}
+          getProvider={getProvider}
+          disabled={busy || selection !== null}
+          selection={cancellation}
+          onManage={setCancellation}
+          onClose={() => {
+            setCancellation(null);
+            if (page) void run(cursor);
+          }}
+        />
       )}
     </main>
   );

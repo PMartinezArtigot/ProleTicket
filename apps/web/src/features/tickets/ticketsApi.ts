@@ -1,5 +1,7 @@
 import { api, identity, type Session } from "../checkout/checkoutApi";
+import type { Listing } from "../resale/resaleApi";
 export interface Ticket {
+  sellerListing?: Listing | null;
   orderId: string;
   ownerGeneration: string;
   purchaseSource: "PRIMARY" | "RESALE";

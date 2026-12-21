@@ -136,7 +136,7 @@ type Row = {
   deadline_passed: boolean;
   expiry_passed: boolean;
 };
-const projection = `SELECT l.id,l.primary_order_uuid,l.marketplace_uuid,m.deployment_key,l.token_id::text,
+const projection = `SELECT l.id,l.owner_generation::text AS generation,l.primary_order_uuid,l.marketplace_uuid,m.deployment_key,l.token_id::text,
   m.variant,m.ticket_address,l.request_key,l.listing_hash,l.price_minor::text,l.intent_nonce::text,l.signature,
   extract(epoch FROM l.signature_deadline)::bigint::text AS signature_deadline_seconds,
   extract(epoch FROM l.expires_at)::bigint::text AS expires_seconds,l.created_at,l.status,
@@ -195,6 +195,44 @@ async function replay(db: Db, a: ResaleActor, b: ListingSubmission) {
   requireIntent(sameSubmission(r, b), "Request key already belongs to different signed listing terms");
   return publicListing(r);
 }
+// A ticket's previous purchase can refer to a FILLED listing. Only a separate,
+// current seller listing can be managed. Resolve the visible tickets in one read,
+// independent of the history cursor and of the public catalogue's hold filter.
+export async function ticketSellerListings(
+  db: Db,
+  actor: Pick<AuthenticatedUser, "userId" | "address">,
+  tickets: readonly { orderId: string; ownerGeneration: string; tokenId: string; contractAddress: string }[],
+) {
+  const result = new Map<string, ReturnType<typeof publicListing>>();
+  if (!tickets.length || process.env.NODE_ENV !== "development" || process.env.MOCK_PAYMENTS_ONLY !== "true")
+    return result;
+  const rows = (
+    await db.query<Row & { generation: string }>(
+      projection +
+        ` JOIN primary_orders o ON o.id=l.primary_order_uuid AND o.ticket_deployment_uuid=m.ticket_deployment_uuid
+        JOIN current_ticket_ownership curr ON curr.primary_order_uuid=l.primary_order_uuid
+          AND curr.owner_user_id=l.seller_user_id AND curr.owner_wallet=l.seller_wallet
+          AND curr.generation=l.owner_generation
+        WHERE l.seller_user_id=$1 AND l.seller_wallet=$2
+          AND l.primary_order_uuid=ANY($3::uuid[]) AND l.status IN ('PENDING','ACTIVE')`,
+      [actor.userId, actor.address.toLowerCase(), tickets.map((t) => t.orderId)],
+    )
+  ).rows;
+  for (const row of rows) {
+    const t = tickets.find((x) => x.orderId === row.primary_order_uuid);
+    if (
+      t &&
+      t.ownerGeneration === row.generation &&
+      t.tokenId === row.token_id &&
+      equalHex(t.contractAddress, row.ticket_address) &&
+      (row.status === "PENDING" || row.status === "ACTIVE")
+    ) {
+      result.set(t.orderId, publicListing(row));
+    }
+  }
+  return result;
+}
+
 export async function sellerListingHistory(pool: Pool, a: ResaleActor, token: unknown, raw: unknown) {
   localMockOnly();
   const q = parseIntent(listingHistoryQuery, raw);

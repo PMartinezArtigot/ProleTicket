@@ -72,7 +72,7 @@ type Payment = {
   mock_reference: string;
   needs_mask: number | null;
 };
-async function recheck(db: Db, a: Actor, token: unknown) {
+export async function recheck(db: Db, a: Actor, token: unknown) {
   localMockOnly();
   const u = await readSession(db, token);
   requireIntent(
@@ -95,7 +95,7 @@ async function recheck(db: Db, a: Actor, token: unknown) {
     403,
   );
 }
-async function tx<T>(
+export async function tx<T>(
   pool: Pool,
   a: Actor,
   token: unknown,
@@ -268,12 +268,14 @@ async function matchProof(db: PoolClient, r: Hold, p: CheckoutProof) {
   await assertCheckoutHead(p, db);
 }
 // Cleanup has no effect on existing signed bytes; the SQL function refuses unresolved attempts.
-// Only BUY holds are collected here; cancellation lifecycle remains S3-10.
-async function cleanup(db: Db, listingId: string) {
+// BUY and CANCEL share the same exclusive hold.
+export async function cleanup(db: Db, listingId: string) {
   await db.query(
     `SELECT expire_resale_listing(l.id) FROM resale_listings l WHERE l.id=$1
     AND l.status='ACTIVE' AND EXISTS(SELECT 1 FROM resale_reservations r WHERE r.listing_uuid=l.id
-      AND r.kind='BUY' AND r.status IN ('HELD','CAPTURED') AND r.expires_at<=clock_timestamp())`,
+      AND r.status IN ('HELD','CAPTURED') AND (r.expires_at<=clock_timestamp()
+      OR (r.status='CAPTURED' AND EXISTS(SELECT 1 FROM resale_cancellations c
+      WHERE c.reservation_uuid=r.id AND c.signature_deadline<=clock_timestamp()))))`,
     [listingId],
   );
 }

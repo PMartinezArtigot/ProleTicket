@@ -1,15 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { matchingSession } from "../tickets/ticketsApi";
-import { fetchListings, type ListingPage } from "./resaleApi";
+import { fetchListings, type Listing, type ListingPage } from "./resaleApi";
+import CancellationPanel from "../resaleCancellation/CancellationPanel";
 import ListingStatus from "./ListingStatus";
 import "./resale.css";
 
 export default function SellerHistory({
   address,
   chainId,
+  getProvider,
+  selection,
+  disabled,
+  onManage,
+  onClose,
 }: {
   address: string;
   chainId: number | undefined;
+  getProvider: () => Promise<unknown>;
+  selection: Listing | null;
+  disabled: boolean;
+  onManage: (listing: Listing) => void;
+  onClose: () => void;
 }) {
   const [page, setPage] = useState<ListingPage | null>(null),
     [after, setAfter] = useState<string | null>(null);
@@ -51,7 +62,8 @@ export default function SellerHistory({
       const u = await matchingSession(address, chainId);
       const result = await fetchListings(u, cursor);
       const fresh = await matchingSession(address, chainId);
-      if (fresh.userId !== u.userId) throw new Error("Session changed; reload listings");
+      if (fresh.userId !== u.userId)
+        throw new Error("Session changed; reload listings");
       if (alive.current && epoch.current === g) {
         setPage(result);
         setAfter(cursor);
@@ -69,9 +81,17 @@ export default function SellerHistory({
       <header className="pts-heading">
         <div>
           <h2>My resale listings</h2>
-          <p>Recorded listing requests for the signed-in wallet, including historical deployments.</p>
+          <p>
+            Load your listings to manage active sales or review past
+            cancellations. This history includes previous deployments.
+          </p>
         </div>
-        <button type="button" className="ptt-secondary" disabled={busy} onClick={() => void load(null)}>
+        <button
+          type="button"
+          className="ptt-secondary"
+          disabled={busy}
+          onClick={() => void load(null)}
+        >
           Load / refresh listings
         </button>
       </header>
@@ -81,6 +101,19 @@ export default function SellerHistory({
         </p>
       )}
       {busy && <p role="status">Loading resale history…</p>}
+      {selection && (
+        <CancellationPanel
+          key={selection.id}
+          listing={selection}
+          address={address}
+          chainId={chainId}
+          getProvider={getProvider}
+          onClose={() => {
+            onClose();
+            if (page) void load(after);
+          }}
+        />
+      )}
       {page && (
         <>
           {page.listings.length === 0 ? (
@@ -88,7 +121,23 @@ export default function SellerHistory({
           ) : (
             <div className="pts-history">
               {page.listings.map((l) => (
-                <ListingStatus key={l.id} listing={l} />
+                <div key={l.id} className="pts-listing-actions">
+                  <ListingStatus listing={l} />
+                  {(l.status === "ACTIVE" ||
+                    l.status === "CANCELLED" ||
+                    l.status === "EXPIRED") && (
+                    <button
+                      type="button"
+                      className="ptt-secondary"
+                      disabled={disabled || selection !== null || busy}
+                      onClick={() => onManage(l)}
+                    >
+                      {l.status === "ACTIVE"
+                        ? "Manage cancellation"
+                        : "Cancellation details"}
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           )}
@@ -99,7 +148,10 @@ export default function SellerHistory({
               </button>
             )}
             {page.nextCursor && (
-              <button disabled={busy} onClick={() => void load(page.nextCursor)}>
+              <button
+                disabled={busy}
+                onClick={() => void load(page.nextCursor)}
+              >
                 Next page
               </button>
             )}

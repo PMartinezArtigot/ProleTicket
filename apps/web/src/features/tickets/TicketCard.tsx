@@ -1,3 +1,7 @@
+import type { Listing } from "../resale/resaleApi";
+import { money } from "../checkout/checkoutApi";
+import { formatSeconds } from "../resale/resaleWallet";
+import { currentSellerListing } from "./ticketListing";
 import TicketDetails from "./TicketDetails";
 import type { Ticket } from "./ticketsApi";
 export default function TicketCard({
@@ -5,12 +9,15 @@ export default function TicketCard({
   busy,
   onSave,
   onSell,
+  onManage,
 }: {
   ticket: Ticket;
   busy: boolean;
   onSave: (t: Ticket, values: number[]) => void;
   onSell: () => void;
+  onManage: (listing: Listing) => void;
 }) {
+  const listing = currentSellerListing(t);
   const state =
     t.eventStatus === "CANCELLED"
       ? "Event cancelled"
@@ -51,19 +58,47 @@ export default function TicketCard({
           Ownership verified at the displayed blockchain snapshot.
         </p>
         <div className="pts-sell-action">
-          <button
-            type="button"
-            className="ptt-secondary"
-            disabled={
-              busy ||
-              t.state !== "ISSUED" ||
-              t.redeemed ||
-              t.eventStatus !== "PUBLISHED"
-            }
-            onClick={onSell}
-          >
-            Sell ticket
-          </button>
+          {listing?.status === "ACTIVE" ? (
+            <>
+              <span>
+                {listing.registration === "EXPIRY_AWAITING_RECONCILIATION"
+                  ? "Expired — awaiting reconciliation"
+                  : listing.registration === "RECONCILE"
+                    ? "Listing awaiting reconciliation"
+                    : "Listed for resale"}{" "}
+                · {money(listing.priceMinor)}
+              </span>
+              <span className="ptt-note">
+                Listing expiry · {formatSeconds(listing.expiresAt)}
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onManage(listing)}
+              >
+                Manage cancellation
+              </button>
+            </>
+          ) : listing?.status === "PENDING" ? (
+            <p className="ptt-note">
+              Registration pending. Refresh your tickets after confirmation to
+              manage cancellation.
+            </p>
+          ) : (
+            <button
+              type="button"
+              className="ptt-secondary"
+              disabled={
+                busy ||
+                t.state !== "ISSUED" ||
+                t.redeemed ||
+                t.eventStatus !== "PUBLISHED"
+              }
+              onClick={onSell}
+            >
+              Sell ticket
+            </button>
+          )}
         </div>
         <details>
           <summary>Ticket details and personal assistance</summary>

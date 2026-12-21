@@ -15,6 +15,7 @@ import {
   verifyOwnershipHistory,
   resaleProofRegistry,
 } from "./myTicketOwnership.js";
+import { ticketSellerListings } from "./sellerListings.js";
 import { readSession } from "../auth/session.js";
 import type { AuthenticatedUser } from "../auth/session.js";
 import {
@@ -322,10 +323,14 @@ export async function listMyTickets(
       canEditAssistance: canEdit,
     });
   }
+  const sellerListings = await ticketSellerListings(pool, a, tickets);
   await assertCurrent(v);
   await recheck(pool, a, token);
   return {
-    tickets,
+    tickets: tickets.map((t) => ({
+      ...t,
+      sellerListing: sellerListings.get(t.orderId) ?? null,
+    })),
     nextCursor: rows.length > PAGE_SIZE ? page[page.length - 1].id : null,
     verifiedBlock: v.versions.v2.blockNumber.toString(),
     verifiedBlockHash: v.versions.v2.blockHash,

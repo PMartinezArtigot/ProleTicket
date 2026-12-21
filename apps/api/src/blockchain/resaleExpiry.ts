@@ -18,9 +18,10 @@ export async function reconcileExpiredResaleListings(
     `SELECT l.id
       FROM resale_listings l
       LEFT JOIN LATERAL (
-        SELECT min(r.expires_at) AS expires_at
+        SELECT min(least(r.expires_at, CASE WHEN r.status='CAPTURED' THEN c.signature_deadline END)) AS expires_at
         FROM resale_reservations r
-        WHERE r.listing_uuid=l.id AND r.kind='BUY'
+        LEFT JOIN resale_cancellations c ON c.reservation_uuid=r.id
+        WHERE r.listing_uuid=l.id
           AND r.status IN ('HELD','CAPTURED')
       ) buyer ON l.status='ACTIVE'
       WHERE l.marketplace_uuid=ANY($1::uuid[])

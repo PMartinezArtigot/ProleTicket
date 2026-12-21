@@ -111,7 +111,12 @@ test(
           )
         ).rows[0].id as string;
       }
-      async function sign(id: string, i: number, reservation?: string) {
+      async function sign(
+        id: string,
+        i: number,
+        reservation?: string,
+        kind: "BUY" | "CANCEL" = "BUY",
+      ) {
         return (
           await query(
             `INSERT INTO resale_transaction_attempts(listing_uuid,operation,reservation_uuid,
@@ -119,10 +124,10 @@ test(
         VALUES($1,$2,$3,$4,$5,$6,$7,'0x0102',400000,1000000000,300000) RETURNING id`,
             [
               id,
-              reservation ? "BUY" : "LIST",
+              reservation ? kind : "LIST",
               reservation ?? null,
               pairs[i].deployment_id,
-              reservation ? settler : relayer,
+              reservation && kind === "BUY" ? settler : relayer,
               ++txNonce,
               hash(),
             ],
@@ -360,6 +365,81 @@ test(
             ),
             "1",
           );
+        },
+      );
+      await scenario(
+        "expired cancellation consent reverses an unsigned capture but never abandons signed bytes",
+        async () => {
+          const first = await active(0),
+            second = await active(1);
+          async function captureCancel(id: string) {
+            const r = (
+              await query(
+                `INSERT INTO resale_reservations(listing_uuid,actor_user_id,actor_wallet,kind,request_key,expires_at)
+              VALUES($1,$2,$3,'CANCEL',$4,clock_timestamp()+interval '60 seconds') RETURNING id`,
+                [id, sellerId, seller, randomUUID()],
+              )
+            ).rows[0].id;
+            const q = (
+              await query(
+                `INSERT INTO resale_fee_quotes(reservation_uuid,quote_hash,price_minor,gas_units,gas_price_wei,
+              eth_eur_minor,buffer_bps,admin_minor,listing_allocation_minor,block_number,block_hash,expires_at)
+              VALUES($1,$2,0,250000,1000000000,300000,2000,0,0,110,$3,clock_timestamp()+interval '30 seconds') RETURNING id,total_minor`,
+                [r, hash(), hash()],
+              )
+            ).rows[0];
+            await query(
+              `INSERT INTO resale_cancellations(reservation_uuid,quote_uuid,intent_nonce,signature_deadline,intent_hash,signature)
+              VALUES($1,$2,1,date_trunc('second',clock_timestamp())+interval '4 seconds',$3,'0x01')`,
+              [r, q.id, hash()],
+            );
+            await query(
+              "INSERT INTO resale_mock_payments(reservation_uuid,quote_uuid,mock_reference,decision,amount_minor) VALUES($1,$2,$3,'CAPTURED',$4)",
+              [r, q.id, randomUUID(), q.total_minor],
+            );
+            return r as string;
+          }
+          const unsigned = await captureCancel(first),
+            paid = await captureCancel(second),
+            signed = await sign(second, 1, paid, "CANCEL");
+          await query("SELECT pg_sleep(4.1)");
+          assert.deepEqual(await reconcileExpiredResaleListings(a, ids), [
+            { id: first, result: "ACTIVE" },
+          ]);
+          assert.equal(await status(unsigned), "REVERSED");
+          assert.equal(await status(paid), "CAPTURED");
+          assert.equal(await status(signed), "SIGNED");
+          assert.equal(
+            await scalar(
+              "SELECT reason AS value FROM resale_payment_reversals WHERE reservation_uuid=$1",
+              [unsigned],
+            ),
+            "EXPIRED_BEFORE_SIGNING",
+          );
+          assert.equal(
+            await scalar(
+              "SELECT count(*) AS value FROM resale_available_listings",
+            ),
+            "1",
+          );
+          // Synthetic verified revert proves the SQL reversal and ledger path.
+          await finish(signed, false, 111);
+          assert.equal(await status(paid), "REVERSED");
+          assert.equal(await status(second), "ACTIVE");
+          assert.equal(
+            await scalar(
+              "SELECT count(*) AS value FROM resale_available_listings",
+            ),
+            "2",
+          );
+          assert.equal(
+            await scalar(
+              "SELECT reason AS value FROM resale_payment_reversals WHERE reservation_uuid=$1",
+              [paid],
+            ),
+            "VERIFIED_REVERT",
+          );
+          assert.deepEqual(await reconcileExpiredResaleListings(a, ids), []);
         },
       );
       // Independent sessions: take a real parent row lock; the worker should

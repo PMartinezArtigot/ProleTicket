@@ -501,6 +501,7 @@ async function verifyPrivateListing(
   listingId: string,
   holdId?: string,
   captured = false,
+  kind: "BUY" | "CANCEL" = "BUY",
 ) {
   const s = await snapshot(pool);
   const r = (
@@ -509,13 +510,13 @@ async function verifyPrivateListing(
         ? (captured
             ? heldSelect.replace(
                 "AND p.status='SIGNED')",
-                "AND p.status='SIGNED' AND NOT (p.operation='BUY' AND p.reservation_uuid=hold.id))",
+                "AND p.status='SIGNED' AND NOT (p.operation=hold.kind AND p.reservation_uuid=hold.id))",
               )
             : heldSelect) +
-            " AND l.id=$2 AND hold.id=$3 AND hold.kind='BUY' AND hold.status=$4 AND hold.expires_at>clock_timestamp() AND l.status='ACTIVE' AND l.expires_at>clock_timestamp()"
+            " AND l.id=$2 AND hold.id=$3 AND hold.kind=$5 AND hold.status=$4 AND hold.expires_at>clock_timestamp() AND l.status='ACTIVE' AND l.expires_at>clock_timestamp()"
         : select + " AND l.id=$2",
       holdId
-        ? [s.ids, listingId, holdId, captured ? "CAPTURED" : "HELD"]
+        ? [s.ids, listingId, holdId, captured ? "CAPTURED" : "HELD", kind]
         : [s.ids, listingId],
     )
   ).rows[0];
@@ -530,6 +531,7 @@ async function verifyPrivateListing(
     sellerWallet: r.seller_wallet,
     listingHash: r.listing_hash,
     tokenId: r.token_id,
+    intentNonce: r.intent_nonce,
     listingBlock: BigInt(r.receipt_block_number),
     blockNumber: s.v.parent.versions.v2.blockNumber,
     blockHash: s.v.parent.versions.v2.blockHash,
@@ -549,6 +551,14 @@ export function verifyCapturedResaleListing(
   holdId: string,
 ) {
   return verifyPrivateListing(pool, listingId, holdId, true);
+}
+export function verifyCancellationListing(
+  pool: Pool,
+  listingId: string,
+  holdId?: string,
+  captured = false,
+) {
+  return verifyPrivateListing(pool, listingId, holdId, captured, "CANCEL");
 }
 export type CheckoutProof = NonNullable<
   Awaited<ReturnType<typeof verifyCheckoutListing>>
