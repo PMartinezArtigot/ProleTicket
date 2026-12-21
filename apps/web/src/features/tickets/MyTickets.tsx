@@ -1,3 +1,4 @@
+import ResaleFinancialHistory from "../resaleFinance/ResaleFinancialHistory";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAccount } from "wagmi";
@@ -190,6 +191,9 @@ function Tickets({
             if (page) void run(cursor);
           }}
         />
+      )}
+      {address && chainId === 31337 && (
+        <ResaleFinancialHistory address={address} chainId={chainId} />
       )}
     </main>
   );

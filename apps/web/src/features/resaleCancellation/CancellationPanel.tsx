@@ -356,8 +356,9 @@ export default function CancellationPanel({
       )}
       {r?.status === "COMPLETED" && (
         <p className="pts-note">
-          Refresh My Tickets to list the same ticket again, provided the event’s
-          resale window remains open.
+          The unused cancellation gas budget is refunded in your mock financial
+          history. Refresh My Tickets to list the same ticket again, provided
+          the event’s resale window remains open.
         </p>
       )}
       {(busy || checking) && <p role="status">Checking cancellation…</p>}

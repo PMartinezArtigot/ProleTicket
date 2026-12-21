@@ -195,7 +195,11 @@ function Checkout({
               </p>
             )}
             {r.status === "COMPLETED" && (
-              <p>The transfer to your connected wallet has been verified.</p>
+              <p>
+                The transfer to your connected wallet has been verified. Your
+                mock receipt and any unused gas refund are available in My
+                Tickets under Resale financial history.
+              </p>
             )}
             {r.payment && (
               <p>

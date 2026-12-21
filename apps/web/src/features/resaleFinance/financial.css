@@ -1,0 +1,103 @@
+.ptf-panel {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid #8794a8;
+  border-radius: 1rem;
+  min-width: 0;
+}
+.ptf-header,
+.ptf-entry-header,
+.ptf-actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+.ptf-header h2,
+.ptf-entry h3 {
+  margin: 0 0 0.45rem;
+}
+.ptf-header p,
+.ptf-entry-header p {
+  margin: 0;
+  font-size: 0.88rem;
+}
+.ptf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.ptf-entry {
+  border: 1px solid #8794a8;
+  border-radius: 0.75rem;
+  padding: 1rem;
+  min-width: 0;
+  display: grid;
+  gap: 0.7rem;
+  overflow-wrap: anywhere;
+}
+.ptf-date {
+  font-size: 0.8rem;
+  opacity: 0.8;
+  margin: 0;
+}
+.ptf-state {
+  font-size: 0.76rem;
+  padding: 0.35rem 0.55rem;
+  max-width: 100%;
+  border-radius: 0.5rem;
+  background: #fff0c2;
+  color: #684600;
+}
+.ptf-state[data-state="COMPLETED"],
+.ptf-state[data-state="FILLED"] {
+  background: #d1fae5;
+  color: #065f46;
+}
+.ptf-state[data-state="REVERSED"],
+.ptf-state[data-state="DECLINED"],
+.ptf-state[data-state="EXPIRED"] {
+  background: #e2e8f0;
+  color: #334155;
+}
+.ptf-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 0.6rem;
+  font-size: 0.9rem;
+  margin: 0;
+}
+.ptf-facts dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ptf-facts code {
+  font-size: 0.75rem;
+}
+.ptf-credit {
+  font-weight: 700;
+}
+.ptf-entry details {
+  border-top: 1px solid #8794a8;
+  padding-top: 0.7rem;
+}
+.ptf-entry details[open] .ptf-facts {
+  margin-top: 0.7rem;
+}
+@media (max-width: 480px) {
+  .ptf-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ptf-facts dd {
+    text-align: left;
+    margin-bottom: 0.3rem;
+  }
+  .ptf-header button {
+    width: 100%;
+  }
+}
