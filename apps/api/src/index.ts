@@ -38,6 +38,8 @@ import { createResaleCheckoutRouter } from './routes/resaleCheckout.js';
 
 import { createVenueStaffRouter } from "./routes/venueStaff.js";
 
+import { createAdmissionCredentialsRouter } from "./routes/admissionCredentials.js";
+
 const { Pool } = pg;
 
 const app = express();
@@ -131,6 +133,11 @@ app.use(
 );
 
 app.use(
+  "/api/admission",
+  createAdmissionCredentialsRouter(pool)
+);
+
+app.use(
     "/api/public/events",
     createPublicEventsRouter(pool)
 );
@@ -164,6 +171,8 @@ app.use(
   '/api/resale-checkout',
    createResaleCheckoutRouter(pool)
 );
+
+
 
 // ------------------------------------------------------------
 // Start the HTTP server

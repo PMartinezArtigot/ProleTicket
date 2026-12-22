@@ -43,7 +43,7 @@ export function checkActor(a: Actor, role: "ORGANIZER" | "VENUE_STAFF") {
   parse(uuidSchema, a.userId);
   parse(walletSchema, a.address);
 }
-async function loadEvent(db: DB, id: string, actor?: Actor, lock = false) {
+export async function loadEvent(db: DB, id: string, actor?: Actor, lock = false) {
   const values = actor ? [id, actor.userId, lower(actor.address)] : [id];
   const r = await db.query<EventRow>(
     `SELECT id,contract_version,deployment_uuid,event_id::text,organizer_user_id,
@@ -66,7 +66,7 @@ async function currentSession(db: DB, actor: Actor, token: unknown, role: "ORGAN
   checkActor(u, role);
   return u;
 }
-async function freshScope(scope: StaffScope) {
+export async function freshScope(scope: StaffScope) {
   await assertVersionSnapshots(scope.registry.parent.versions);
   const latest = await publicClient.getBlock({ blockTag: "latest" });
   demand(
@@ -273,6 +273,29 @@ export async function reconcileVenueStaff(
   });
 }
 
+// Reuse the same event-specific proof when a holder prepares a credential for a named scanner.
+export async function verifyStaffAssignmentAtScope(
+  db: DB,
+  scope: StaffScope,
+  userId: string,
+  scanner: Address,
+  expectedAssignmentId?: string,
+  requireOpen = true,
+) {
+  const log = (await scannerLogs(scope, scanner)).get(lower(scanner));
+  const e = (await currentEvidence(db, scope.eventUuid, scanner))[0];
+  const assignment = await describe(db, scope, scanner, log, e);
+  demand(
+    assignment.status === "ACTIVE" &&
+      e?.staff_user_id === userId &&
+      (!expectedAssignmentId || e.id === expectedAssignmentId),
+    "No active event-specific staff assignment",
+    403,
+  );
+  demand(!requireOpen || scope.admissionOpen, "Event admission is not open", 403);
+  return e.id;
+}
+
 // S4-04 and later must call this at the point of credential use. A SQL row by
 // itself never authorizes a scan, and the admission window is checked separately.
 export async function requireEventStaff(
@@ -284,15 +307,14 @@ export async function requireEventStaff(
 ) {
   return scoped(pool, actor, token, eventUuid, "VENUE_STAFF", async (db, scope) => {
     const scanner = getAddress(actor.address.toLowerCase());
-    const log = (await scannerLogs(scope, scanner)).get(lower(scanner));
-    const e = (await currentEvidence(db, eventUuid, scanner))[0];
-    const assignment = await describe(db, scope, scanner, log, e);
-    demand(
-      assignment.status === "ACTIVE" && e?.staff_user_id === actor.userId,
-      "No active event-specific staff assignment",
-      403,
+    const assignmentId = await verifyStaffAssignmentAtScope(
+      db,
+      scope,
+      actor.userId,
+      scanner,
+      undefined,
+      requireOpen,
     );
-    demand(!requireOpen || scope.admissionOpen, "Event admission is not open", 403);
-    return { scope, assignmentId: e.id, scanner, userId: actor.userId };
+    return { scope, assignmentId, scanner, userId: actor.userId };
   });
 }

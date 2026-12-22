@@ -6,15 +6,9 @@ import { verifiedTicketRegistry } from "../blockchain/ticketDeploymentRegistry.j
 import type { VerifiedTicketRegistry } from "../blockchain/ticketDeploymentRegistry.js";
 import { createTicketAdapter, ticketAbi } from "../blockchain/ticketAdapter.js";
 import { readEventV2 } from "../blockchain/eventManagerV2.js";
-import {
-  ResaleIntentError as EventError,
-  equalHex as same,
-} from "../blockchain/resaleIntents.js";
+import { ResaleIntentError as EventError, equalHex as same } from "../blockchain/resaleIntents.js";
 import { assertVersionSnapshots } from "../blockchain/deploymentRegistry.js";
-import {
-  verifyOwnershipHistory,
-  resaleProofRegistry,
-} from "./myTicketOwnership.js";
+import { verifyOwnershipHistory, resaleProofRegistry } from "./myTicketOwnership.js";
 import { ticketSellerListings } from "./sellerListings.js";
 import { readSession } from "../auth/session.js";
 import type { AuthenticatedUser } from "../auth/session.js";
@@ -74,11 +68,7 @@ const select = `SELECT o.id,o.customer_user_id,curr.owner_user_id,curr.owner_wal
  JOIN primary_mock_payments p ON p.order_uuid=o.id JOIN primary_fee_quotes q ON q.id=p.quote_uuid
  LEFT JOIN event_seat_inventory s ON s.id=o.seat_uuid AND s.event_uuid=e.id AND s.category_uuid=c.id
  WHERE o.status='ISSUED' AND curr.owner_user_id=$1 AND curr.owner_wallet=$2 AND o.ticket_deployment_uuid=ANY($3::uuid[])`;
-async function recheck(
-  db: Pool | PoolClient,
-  a: AuthenticatedUser,
-  token: unknown,
-) {
+async function recheck(db: Pool | PoolClient, a: AuthenticatedUser, token: unknown) {
   const current = await readSession(db, token);
   if (
     !current ||
@@ -95,10 +85,7 @@ function proof(ok: unknown): asserts ok {
 async function assertCurrent(v: VerifiedTicketRegistry) {
   await assertVersionSnapshots(v.versions);
   const head = await publicClient.getBlock({ blockTag: "latest" });
-  proof(
-    head.number === v.versions.v2.blockNumber &&
-      same(head.hash, v.versions.v2.blockHash),
-  );
+  proof(head.number === v.versions.v2.blockNumber && same(head.hash, v.versions.v2.blockHash));
   return head.timestamp;
 }
 async function verify(
@@ -106,7 +93,7 @@ async function verify(
   v: VerifiedTicketRegistry,
   registry: ReturnType<typeof resaleProofRegistry>,
   r: Row,
-  actor: AuthenticatedUser,
+  actor: Pick<AuthenticatedUser, "userId" | "address">,
 ) {
   const adapter = createTicketAdapter(v, r.manager_uuid);
   proof(adapter.deployment.id === r.ticket_deployment_uuid);
@@ -115,14 +102,9 @@ async function verify(
   proof(ticket);
   // No assistance read before native ownership and initial ownership generation checks.
   if (!same(ticket.holder, actor.address)) return null;
-  proof(
-    r.owner_user_id === actor.userId && same(r.owner_wallet, actor.address),
-  );
+  proof(r.owner_user_id === actor.userId && same(r.owner_wallet, actor.address));
   const block = BigInt(r.receipt_block_number);
-  proof(
-    block >= BigInt(adapter.deployment.deployment_block_number) &&
-      block <= adapter.blockNumber,
-  );
+  proof(block >= BigInt(adapter.deployment.deployment_block_number) && block <= adapter.blockNumber);
   const receipt = await publicClient.getTransactionReceipt({
     hash: r.transaction_hash,
   });
@@ -138,9 +120,7 @@ async function verify(
   const logs = parseEventLogs({
     abi: ticketAbi,
     eventName: "TicketIssued",
-    logs: receipt.logs.filter((l) =>
-      same(l.address, adapter.deployment.contract_address),
-    ),
+    logs: receipt.logs.filter((l) => same(l.address, adapter.deployment.contract_address)),
     strict: true,
   });
   proof(logs.length === 1);
@@ -191,11 +171,7 @@ async function verify(
         r.row_label &&
         r.seat_label),
   );
-  const event = await readEventV2(
-    v.versions.v2,
-    adapter.deployment.variant,
-    ticket.eventId,
-  );
+  const event = await readEventV2(v.versions.v2, adapter.deployment.variant, ticket.eventId);
   proof(event && event.status !== "DRAFT");
   return {
     ticket,
@@ -220,11 +196,7 @@ async function preference(db: Pool | PoolClient, r: Row) {
       [r.id, r.owner_user_id, r.owner_wallet],
     )
   ).rows[0];
-  proof(
-    current &&
-      current.generation === r.generation &&
-      current.reservation_uuid === r.reservation_uuid,
-  );
+  proof(current && current.generation === r.generation && current.reservation_uuid === r.reservation_uuid);
   if (r.reservation_uuid) {
     const value = (
       await db.query<{ assistance_mask: number; revision: number }>(
@@ -253,12 +225,7 @@ async function wall(db: Pool | PoolClient) {
     ).rows[0].seconds,
   );
 }
-export async function listMyTickets(
-  pool: Pool,
-  a: AuthenticatedUser,
-  token: unknown,
-  after?: string,
-) {
+export async function listMyTickets(pool: Pool, a: AuthenticatedUser, token: unknown, after?: string) {
   await recheck(pool, a, token);
   const v = await verifiedTicketRegistry(pool);
   const time = await assertCurrent(v);
@@ -266,12 +233,7 @@ export async function listMyTickets(
   const rows = (
     await pool.query<Row>(
       `${select} AND ($4::uuid IS NULL OR o.id>$4::uuid) ORDER BY o.id LIMIT ${PAGE_SIZE + 1}`,
-      [
-        a.userId,
-        a.address.toLowerCase(),
-        v.tickets.map((t) => t.id),
-        after ?? null,
-      ],
+      [a.userId, a.address.toLowerCase(), v.tickets.map((t) => t.id), after ?? null],
     )
   ).rows;
   const page = rows.slice(0, PAGE_SIZE);
@@ -309,8 +271,7 @@ export async function listMyTickets(
       seat: p.seat,
       faceValueMinor: row.face_value_minor,
       maxResalePriceMinor: row.resale_cap,
-      managementFeeMinor:
-        p.purchase?.managementFeeMinor ?? row.management_fee_minor,
+      managementFeeMinor: p.purchase?.managementFeeMinor ?? row.management_fee_minor,
       totalMinor: p.purchase?.totalMinor ?? row.total_minor,
       benefitsMask: Number(p.ticket.benefitsMask),
       consumedBenefitsMask: Number(p.ticket.consumedBenefitsMask),
@@ -372,14 +333,7 @@ export async function updateAssistance(
     const p = await verify(db, v, registry, row, a);
     if (!p) throw new EventError(404, "Current ticket not found");
     const time = await assertCurrent(v);
-    if (
-      !assistanceEditable(
-        p.event.status,
-        BigInt(p.event.config.admissionEndsAt),
-        time,
-        await wall(db),
-      )
-    )
+    if (!assistanceEditable(p.event.status, BigInt(p.event.config.admissionEndsAt), time, await wall(db)))
       throw new EventError(409, "Assistance editing is closed for this event");
     const old = await preference(db, row);
     let revision: number;
@@ -400,10 +354,10 @@ export async function updateAssistance(
           [row.reservation_uuid, mask, revision],
         );
     } else if (old.revision === 0 && revision === 1)
-      await db.query(
-        "INSERT INTO primary_ticket_assistance(order_uuid,assistance_mask) VALUES($1,$2)",
-        [id, mask],
-      );
+      await db.query("INSERT INTO primary_ticket_assistance(order_uuid,assistance_mask) VALUES($1,$2)", [
+        id,
+        mask,
+      ]);
     else if (old.revision !== 0)
       await db.query(
         "UPDATE primary_ticket_assistance SET assistance_mask=$2,revision=$3 WHERE order_uuid=$1",
@@ -411,14 +365,7 @@ export async function updateAssistance(
       );
     await assertCurrent(v);
     await recheck(db, a, token);
-    if (
-      !assistanceEditable(
-        p.event.status,
-        BigInt(p.event.config.admissionEndsAt),
-        time,
-        await wall(db),
-      )
-    )
+    if (!assistanceEditable(p.event.status, BigInt(p.event.config.admissionEndsAt), time, await wall(db)))
       throw new EventError(409, "Assistance editing is closed for this event");
     await db.query("COMMIT");
     return { revision };
@@ -428,4 +375,42 @@ export async function updateAssistance(
   } finally {
     db.release();
   }
+}
+
+// Proof only: no assistance, pricing or seller-history payload is returned to the admission API.
+export async function verifyAdmissionOwner(
+  db: Pool | PoolClient,
+  v: VerifiedTicketRegistry,
+  registry: ReturnType<typeof resaleProofRegistry>,
+  owner: Pick<AuthenticatedUser, "userId" | "address">,
+  orderId: string,
+  generation: string,
+) {
+  const locked = await db.query(
+    "SELECT id FROM primary_orders WHERE id=$1 AND status='ISSUED' AND EXISTS (SELECT 1 FROM current_ticket_ownership c WHERE c.primary_order_uuid=primary_orders.id AND c.owner_user_id=$2 AND c.owner_wallet=$3) FOR UPDATE",
+    [orderId, owner.userId, owner.address.toLowerCase()],
+  );
+  if (!locked.rowCount) throw new EventError(404, "Current ticket not found");
+  const rows = (
+    await db.query<Row>(`${select} AND o.id=$4`, [
+      owner.userId,
+      owner.address.toLowerCase(),
+      v.tickets.map((t) => t.id),
+      orderId,
+    ])
+  ).rows;
+  if (rows.length !== 1) throw new EventError(404, "Current ticket not found");
+  const row = rows[0];
+  if (row.generation !== generation) throw new EventError(409, "Ownership changed; reload your ticket");
+  const proof = await verify(db, v, registry, row, owner);
+  if (!proof) throw new EventError(404, "Current ticket not found");
+  return {
+    eventUuid: row.event_uuid,
+    managerUuid: row.manager_uuid,
+    ticketDeploymentUuid: row.ticket_deployment_uuid,
+    tokenId: proof.ticket.tokenId,
+    holder: proof.ticket.holder,
+    state: proof.ticket.state,
+    eventId: proof.ticket.eventId,
+  };
 }
