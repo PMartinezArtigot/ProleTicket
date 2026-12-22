@@ -13,6 +13,8 @@ import {
   uuidSchema,
   walletSchema,
 } from "../blockchain/venueStaffPolicy.js";
+import { confirmAdmissionSchema } from "../blockchain/admissionReceiptPolicy.js";
+import { confirmAdmission } from "../services/admissionRedemption.js";
 import { ResaleIntentError } from "../blockchain/resaleIntents.js";
 import {
   createChallengeSchema,
@@ -126,6 +128,19 @@ export function createAdmissionCredentialsRouter(pool: Pool) {
           actor(req, res),
           req.cookies?.[SESSION_COOKIE],
           parse(signedCredentialSchema, req.body),
+        ),
+      );
+    }),
+  );
+  router.post(
+    "/staff/confirm",
+    run(async (req, res) => {
+      res.json(
+        await confirmAdmission(
+          pool,
+          actor(req, res),
+          req.cookies?.[SESSION_COOKIE],
+          parse(confirmAdmissionSchema, req.body),
         ),
       );
     }),

@@ -9,6 +9,7 @@ import { readEventV2 } from "../blockchain/eventManagerV2.js";
 import { ResaleIntentError as EventError, equalHex as same } from "../blockchain/resaleIntents.js";
 import { assertVersionSnapshots } from "../blockchain/deploymentRegistry.js";
 import { verifyOwnershipHistory, resaleProofRegistry } from "./myTicketOwnership.js";
+import { ticketAdmissionStatus } from "./admissionReceiptEvidence.js";
 import { ticketSellerListings } from "./sellerListings.js";
 import { readSession } from "../auth/session.js";
 import type { AuthenticatedUser } from "../auth/session.js";
@@ -266,6 +267,17 @@ export async function listMyTickets(pool: Pool, a: AuthenticatedUser, token: unk
       state: p.ticket.state,
       eventStatus: p.event.status,
       redeemed: p.ticket.redeemed,
+      admission: await ticketAdmissionStatus(pool, {
+        orderId: row.id,
+        ownerUserId: a.userId,
+        ownerWallet: row.owner_wallet,
+        generation: row.generation,
+        ticketDeploymentUuid: row.ticket_deployment_uuid,
+        tokenId: row.token_id,
+        ticketAddress: p.adapter.deployment.contract_address,
+        redeemed: p.ticket.redeemed,
+        head: v.versions.v2.blockNumber,
+      }),
       admissionStartsAt: p.event.config.admissionStartsAt,
       admissionEndsAt: p.event.config.admissionEndsAt,
       seat: p.seat,

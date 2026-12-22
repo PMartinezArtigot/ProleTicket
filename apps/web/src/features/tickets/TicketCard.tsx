@@ -2,6 +2,7 @@ import type { Listing } from "../resale/resaleApi";
 import { money } from "../checkout/checkoutApi";
 import { formatSeconds } from "../resale/resaleWallet";
 import { currentSellerListing } from "./ticketListing";
+import { ticketStatusLabel } from "./ticketAdmission";
 import TicketDetails from "./TicketDetails";
 import type { Ticket } from "./ticketsApi";
 export default function TicketCard({
@@ -18,14 +19,7 @@ export default function TicketCard({
   onManage: (listing: Listing) => void;
 }) {
   const listing = currentSellerListing(t);
-  const state =
-    t.eventStatus === "CANCELLED"
-      ? "Event cancelled"
-      : t.redeemed
-        ? "Redeemed"
-        : t.eventStatus === "COMPLETED"
-          ? "Event completed"
-          : "Issued";
+  const state = ticketStatusLabel(t);
   return (
     <article className="ptt-ticket">
       <header className="ptt-ticket-header">
@@ -35,10 +29,7 @@ export default function TicketCard({
         <h2>{t.title}</h2>
         <p>{t.venue}</p>
         <p className="ptt-status">
-          {state} ·{" "}
-          {t.purchaseSource === "RESALE"
-            ? "Resale purchase"
-            : "Primary purchase"}
+          {state} · {t.purchaseSource === "RESALE" ? "Resale purchase" : "Primary purchase"}
         </p>
       </header>
       <div className="ptt-ticket-body">
@@ -54,52 +45,40 @@ export default function TicketCard({
         ) : (
           <p>General admission · No assigned seat</p>
         )}
-        <p className="ptt-note">
-          Ownership verified at the displayed blockchain snapshot.
-        </p>
-        <div className="pts-sell-action">
-          {listing?.status === "ACTIVE" ? (
-            <>
-              <span>
-                {listing.registration === "EXPIRY_AWAITING_RECONCILIATION"
-                  ? "Expired — awaiting reconciliation"
-                  : listing.registration === "RECONCILE"
-                    ? "Listing awaiting reconciliation"
-                    : "Listed for resale"}{" "}
-                · {money(listing.priceMinor)}
-              </span>
-              <span className="ptt-note">
-                Listing expiry · {formatSeconds(listing.expiresAt)}
-              </span>
+        <p className="ptt-note">Ownership verified at the displayed blockchain snapshot.</p>
+        {!t.redeemed && t.state !== "REDEEMED" && (
+          <div className="pts-sell-action">
+            {listing?.status === "ACTIVE" ? (
+              <>
+                <span>
+                  {listing.registration === "EXPIRY_AWAITING_RECONCILIATION"
+                    ? "Expired — awaiting reconciliation"
+                    : listing.registration === "RECONCILE"
+                      ? "Listing awaiting reconciliation"
+                      : "Listed for resale"}{" "}
+                  · {money(listing.priceMinor)}
+                </span>
+                <span className="ptt-note">Listing expiry · {formatSeconds(listing.expiresAt)}</span>
+                <button type="button" disabled={busy} onClick={() => onManage(listing)}>
+                  Manage cancellation
+                </button>
+              </>
+            ) : listing?.status === "PENDING" ? (
+              <p className="ptt-note">
+                Registration pending. Refresh your tickets after confirmation to manage cancellation.
+              </p>
+            ) : (
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => onManage(listing)}
+                className="ptt-secondary"
+                disabled={busy || t.state !== "ISSUED" || t.redeemed || t.eventStatus !== "PUBLISHED"}
+                onClick={onSell}
               >
-                Manage cancellation
+                Sell ticket
               </button>
-            </>
-          ) : listing?.status === "PENDING" ? (
-            <p className="ptt-note">
-              Registration pending. Refresh your tickets after confirmation to
-              manage cancellation.
-            </p>
-          ) : (
-            <button
-              type="button"
-              className="ptt-secondary"
-              disabled={
-                busy ||
-                t.state !== "ISSUED" ||
-                t.redeemed ||
-                t.eventStatus !== "PUBLISHED"
-              }
-              onClick={onSell}
-            >
-              Sell ticket
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
         <details>
           <summary>Ticket details and personal assistance</summary>
           <TicketDetails ticket={t} busy={busy} onSave={onSave} />

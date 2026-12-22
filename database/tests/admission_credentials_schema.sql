@@ -18,7 +18,14 @@ BEGIN
     END IF;
   END LOOP;
   BEGIN
-    TRUNCATE admission_credential_authorizations, admission_credential_claims, admission_challenges;
+    -- S4-05 adds child tables; explicitly include the complete FK tree so that
+    -- this still tests our immutable-evidence trigger, not PostgreSQL's FK error.
+    IF to_regclass('admission_redemption_intents') IS NOT NULL THEN
+      TRUNCATE admission_redemption_receipts, admission_redemption_intents,
+               admission_credential_authorizations, admission_credential_claims, admission_challenges;
+    ELSE
+      TRUNCATE admission_credential_authorizations, admission_credential_claims, admission_challenges;
+    END IF;
     RAISE EXCEPTION 'Admission evidence truncation unexpectedly succeeded';
   EXCEPTION WHEN check_violation THEN NULL;
   END;

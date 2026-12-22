@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { money } from "../checkout/checkoutApi";
+import { confirmedAdmission } from "./ticketAdmission";
 import ManageAssistance from "./ManageAssistance";
 import type { Ticket } from "./ticketsApi";
 const BENEFITS = [
@@ -10,8 +11,7 @@ const BENEFITS = [
   { bit: 16, label: "Parking" },
   { bit: 32, label: "Backstage access" },
 ];
-const formatTime = (seconds: string) =>
-  new Date(Number(seconds) * 1000).toLocaleString();
+const formatTime = (seconds: string) => new Date(Number(seconds) * 1000).toLocaleString();
 export default function TicketDetails({
   ticket: t,
   busy,
@@ -21,6 +21,7 @@ export default function TicketDetails({
   busy: boolean;
   onSave: (t: Ticket, values: number[]) => void;
 }) {
+  const admission = confirmedAdmission(t);
   return (
     <div className="ptt-detail">
       <h3>Purchase and ticket policy</h3>
@@ -49,8 +50,7 @@ export default function TicketDetails({
         <ul>
           {BENEFITS.filter((b) => (b.bit & t.benefitsMask) !== 0).map((b) => (
             <li key={b.bit}>
-              {b.label} —{" "}
-              {(b.bit & t.consumedBenefitsMask) !== 0 ? "Used" : "Not consumed"}
+              {b.label} — {(b.bit & t.consumedBenefitsMask) !== 0 ? "Used" : "Not consumed"}
             </li>
           ))}
         </ul>
@@ -65,6 +65,18 @@ export default function TicketDetails({
         <dd>
           <code>{t.transactionHash}</code>
         </dd>
+        {admission && (
+          <>
+            <dt>Confirmed entry</dt>
+            <dd>{formatTime(admission.admittedAt)}</dd>
+            <dt>Admission transaction</dt>
+            <dd>
+              <code>{admission.transactionHash}</code>
+            </dd>
+            <dt>Admission block</dt>
+            <dd>{admission.blockNumber}</dd>
+          </>
+        )}
         {t.settlementTransactionHash && (
           <>
             <dt>Current ownership transfer</dt>
@@ -74,21 +86,18 @@ export default function TicketDetails({
           </>
         )}
       </dl>
+      {t.redeemed && !admission && (
+        <p className="ptt-note">
+          The blockchain shows this ticket as redeemed. A matching admission receipt has not been reconciled.
+        </p>
+      )}
       <div className="ptt-actions">
         {t.purchaseSource === "PRIMARY" ? (
-          <Link to={`/checkout?orderId=${encodeURIComponent(t.orderId)}`}>
-            View original order
-          </Link>
+          <Link to={`/checkout?orderId=${encodeURIComponent(t.orderId)}`}>View original order</Link>
         ) : t.resaleListingId ? (
-          <Link
-            to={`/resale/${encodeURIComponent(t.resaleListingId)}/checkout`}
-          >
-            View resale purchase
-          </Link>
+          <Link to={`/resale/${encodeURIComponent(t.resaleListingId)}/checkout`}>View resale purchase</Link>
         ) : null}
-        <Link to={`/catalogue/${encodeURIComponent(t.eventId)}`}>
-          Event catalogue
-        </Link>
+        <Link to={`/catalogue/${encodeURIComponent(t.eventId)}`}>Event catalogue</Link>
       </div>
       <h3>Personal assistance</h3>
       <ManageAssistance
@@ -98,9 +107,8 @@ export default function TicketDetails({
         onSave={onSave}
       />
       <p className="ptt-note">
-        This is a verified ticket record, not an admission credential. QR entry
-        is not enabled yet. Resale requests can be prepared from the ticket
-        card.
+        This is a verified ticket record, not an admission credential. QR entry is not enabled yet. Resale
+        requests can be prepared from the ticket card.
       </p>
     </div>
   );

@@ -9,6 +9,7 @@ import type { StaffScope } from "../blockchain/venueStaffChain.js";
 import { demand, equal } from "../blockchain/venueStaffPolicy.js";
 import { loadEvent, freshScope, localStaffOnly, verifyStaffAssignmentAtScope } from "./venueStaff.js";
 import { verifyAdmissionOwner } from "./myTickets.js";
+import { recordAdmissionIntent } from "./admissionReceiptEvidence.js";
 import { resaleProofRegistry } from "./myTicketOwnership.js";
 import {
   admissionAbi,
@@ -501,7 +502,18 @@ export async function verifyAdmissionCredential(
         404,
       );
       const { p, call } = await checkSigned(db, scope, registry, c, claim, request.signature);
+      const intent = await recordAdmissionIntent(
+        db,
+        c.challenge,
+        p.controllerUuid,
+        p.ticketDeploymentUuid,
+        p.credential.tokenId,
+        call.data,
+        scope.blockNumber,
+        scope.blockHash,
+      );
       return {
+        ...intent,
         status: "VERIFIED_NOT_SUBMITTED",
         eventUuid: scope.eventUuid,
         variant: p.variant,
