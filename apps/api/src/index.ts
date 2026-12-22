@@ -36,6 +36,8 @@ import { createPublicResaleRouter } from './routes/publicResale.js';
 
 import { createResaleCheckoutRouter } from './routes/resaleCheckout.js';
 
+import { createVenueStaffRouter } from "./routes/venueStaff.js";
+
 const { Pool } = pg;
 
 const app = express();
@@ -121,6 +123,11 @@ app.use(
 
 app.use(
   "/api/events-v2", createEventsV2Router(pool)
+);
+
+app.use(
+    "/api/venue-staff",
+    createVenueStaffRouter(pool)
 );
 
 app.use(

@@ -1,0 +1,26 @@
+.pt-staff-panel{margin:1rem 0;border:1px solid #83889b;border-radius:12px;min-width:0;overflow-wrap:anywhere}
+.pt-staff-panel>summary{cursor:pointer;padding:1rem;font-weight:650}
+.pt-staff-body{display:grid;gap:1rem;padding:0 1rem 1rem;min-width:0}
+.pt-staff-body p{margin:0;line-height:1.55}
+.pt-staff-head,.pt-staff-card-top,.pt-staff-actions{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+.pt-staff-head p{flex:1 1 270px}
+.pt-staff-body button{max-width:100%;white-space:normal;min-height:36px}
+.pt-staff-form{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:.75rem;align-items:end}
+.pt-staff-form label{display:grid;gap:.4rem;font-size:.88rem;min-width:0}
+.pt-staff-form input,.pt-staff-form select{min-width:0;max-width:100%;width:100%;box-sizing:border-box;padding:.6rem;border:1px solid #83889b;border-radius:6px;color:inherit;background:transparent}
+.pt-staff-form select option{background:Canvas;color:CanvasText}
+.pt-staff-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:.75rem}
+.pt-staff-card{padding:.9rem;border:1px solid #83889b;border-radius:10px;display:grid;gap:.8rem;min-width:0}
+.pt-staff-card code,.pt-staff-guard code{font-size:.77rem;overflow-wrap:anywhere;white-space:normal}
+.pt-staff-card dl{display:grid;gap:.4rem;margin:0;font-size:.85rem}
+.pt-staff-card dl div{display:flex;justify-content:space-between;gap:.5rem}
+.pt-staff-card dd{margin:0;font-weight:600}
+.pt-staff-status{font-size:.75rem;padding:.3rem .6rem;border-radius:999px;color:#18202a;background:#e6e9ef}
+.pt-staff-active{background:#d1fae5;color:#065f46}
+.pt-staff-ineligible,.pt-staff-unrecorded{background:#fef3c7;color:#92400e}
+.pt-staff-muted{opacity:.78;font-size:.86rem}
+.pt-staff-recovery,.pt-staff-guard{padding:.8rem;border:1px solid #83889b;border-radius:8px;display:grid;gap:.6rem}
+.pt-staff-recovery>summary{cursor:pointer}
+.pt-staff-recovery form{margin-top:.75rem;grid-template-columns:minmax(0,1fr) auto}
+.pt-staff-guard{border-color:#b88a35}
+@media(max-width:680px){.pt-staff-form,.pt-staff-recovery form{grid-template-columns:1fr}.pt-staff-head button{width:100%}.pt-staff-card-top{align-items:flex-start}}
