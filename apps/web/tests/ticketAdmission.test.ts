@@ -84,11 +84,18 @@ test("My Tickets renders confirmed entry details and removes resale actions afte
         onSave: () => {},
         onSell: () => {},
         onManage: () => {},
+        onAdmission: () => {},
       }),
     ),
   );
   assert.match(html, /Redeemed — admission confirmed/);
   assert.match(html, /Admission transaction/);
   assert.ok(html.includes(ticket.admission.transactionHash));
-  assert.doesNotMatch(html, /Sell ticket|Manage cancellation/);
+  assert.doesNotMatch(html, /Sell ticket|Manage cancellation|Show admission pass/);
+  const issued = renderToStaticMarkup(React.createElement(MemoryRouter, {},
+    React.createElement(TicketCard, {
+      ticket: { ...record, state: "ISSUED", redeemed: false, admission: null },
+      busy: false, onSave: () => {}, onSell: () => {}, onManage: () => {}, onAdmission: () => {},
+    })));
+  assert.match(issued, /Show admission pass/);
 });

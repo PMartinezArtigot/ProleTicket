@@ -1,3 +1,4 @@
+import { canPrepareAdmission } from "../admissionPass/admissionPassPolicy";
 import type { Listing } from "../resale/resaleApi";
 import { money } from "../checkout/checkoutApi";
 import { formatSeconds } from "../resale/resaleWallet";
@@ -11,12 +12,14 @@ export default function TicketCard({
   onSave,
   onSell,
   onManage,
+  onAdmission,
 }: {
   ticket: Ticket;
   busy: boolean;
   onSave: (t: Ticket, values: number[]) => void;
   onSell: () => void;
   onManage: (listing: Listing) => void;
+  onAdmission?: () => void;
 }) {
   const listing = currentSellerListing(t);
   const state = ticketStatusLabel(t);
@@ -46,6 +49,11 @@ export default function TicketCard({
           <p>General admission · No assigned seat</p>
         )}
         <p className="ptt-note">Ownership verified at the displayed blockchain snapshot.</p>
+        {onAdmission && canPrepareAdmission(t) && (
+          <div className="pta-ticket-action">
+            <button type="button" disabled={busy} onClick={onAdmission}>Show admission pass</button>
+          </div>
+        )}
         {!t.redeemed && t.state !== "REDEEMED" && (
           <div className="pts-sell-action">
             {listing?.status === "ACTIVE" ? (

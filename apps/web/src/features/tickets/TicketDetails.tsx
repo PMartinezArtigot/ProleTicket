@@ -107,8 +107,8 @@ export default function TicketDetails({
         onSave={onSave}
       />
       <p className="ptt-note">
-        This is a verified ticket record, not an admission credential. QR entry is not enabled yet. Resale
-        requests can be prepared from the ticket card.
+        This is a verified ticket record, not an admission credential. Open the admission pass from an eligible
+        ticket card when staff provide a challenge. Entry requires venue staff verification.
       </p>
     </div>
   );
