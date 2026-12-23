@@ -144,6 +144,7 @@ export function createAdmissionCredentialsRouter(pool: Pool) {
           actor(req, res),
           req.cookies?.[SESSION_COOKIE],
           data.eventUuid,
+          data.benefitBit ?? 0,
         ),
       );
     }),

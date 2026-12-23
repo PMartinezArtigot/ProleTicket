@@ -511,3 +511,36 @@ test("scanner prefers native decoding and decodes generated QR through local pix
   );
   assert.equal(decoded, raw);
 });
+
+test("benefit challenge, typed signature, verification and confirmation bind the exact operation", async () => {
+  const operation = { ...challenge, benefitBit: 4 };
+  assert.throws(() => validateChallenge(operation,event,scanner));
+  const checked = validateChallenge(operation,event,scanner,4);
+  const benefit = {...cred,benefitBit:4n};
+  const message = {...typed,message:{...typed.message, ...benefit}};
+  const signature = await account.signTypedData(message);
+  const packet = {version:1 as const,challenge:checked.challenge,signature};
+  const {verified} = await signed();
+  const next = {...verified, credentialDigest:hashTypedData(message), transaction:{
+    ...verified.transaction,data:encodeFunctionData({abi:entryAbi,functionName:"admit",args:[benefit,signature]})
+  }};
+  const result = await validateVerified(next,event,checked,packet,scanner);
+  assert.equal(result.benefitBit,4);
+  assert.equal(result.assistanceSelections,null);
+  await assert.rejects(validateVerified(next,event,challenge,packet,scanner));
+  await assert.rejects(validateVerified({...next,assistanceSelections:[1]},event,checked,packet,scanner));
+  const recovery = {...pending,benefitBit:4};
+  assert.deepEqual(parsePending(JSON.stringify(recovery)),recovery);
+  const confirmation = {status:"CONFIRMED",eventUuid:event.eventUuid,challenge:checked.challenge,
+    variant:event.variant,transactionHash:h("e"),admittedAt:"1130",blockNumber:"55",blockHash:h("f"),benefitBit:4};
+  assert.equal(validateConfirmation(confirmation,recovery).status,"CONFIRMED");
+  assert.throws(()=>validateConfirmation({...confirmation,benefitBit:2},recovery));
+});
+test("private support is narrowly decoded from verified entry response only", async () => {
+  const {packet,verified}=await signed();
+  const result=await validateVerified({...verified,assistanceSelections:[1,64]},event,challenge,packet,scanner);
+  assert.deepEqual(result.assistanceSelections,[1,64]);
+  for(const selections of [[1,1],[128],["1"],["diagnosis"],{},null])
+    await assert.rejects(validateVerified({...verified,assistanceSelections:selections},event,challenge,packet,scanner));
+  assert.equal(JSON.stringify(packet).includes("assistance"),false);
+});

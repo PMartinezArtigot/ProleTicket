@@ -1,4 +1,4 @@
-import { canPrepareAdmission } from "../admissionPass/admissionPassPolicy";
+import { canPrepareAdmission, canPrepareBenefit } from "../admissionPass/admissionPassPolicy";
 import type { Listing } from "../resale/resaleApi";
 import { money } from "../checkout/checkoutApi";
 import { formatSeconds } from "../resale/resaleWallet";
@@ -49,9 +49,9 @@ export default function TicketCard({
           <p>General admission · No assigned seat</p>
         )}
         <p className="ptt-note">Ownership verified at the displayed blockchain snapshot.</p>
-        {onAdmission && canPrepareAdmission(t) && (
+        {onAdmission && (canPrepareAdmission(t) || canPrepareBenefit(t)) && (
           <div className="pta-ticket-action">
-            <button type="button" disabled={busy} onClick={onAdmission}>Show admission pass</button>
+            <button type="button" disabled={busy} onClick={onAdmission}>{t.redeemed ? "Claim VIP benefit" : "Show admission pass"}</button>
           </div>
         )}
         {!t.redeemed && t.state !== "REDEEMED" && (

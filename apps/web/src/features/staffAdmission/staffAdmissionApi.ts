@@ -74,7 +74,8 @@ export const createStaffChallenge = (
   u: Session,
   eventUuid: string,
   signal: AbortSignal,
-) => request("challenges", u, { eventUuid }, signal);
+  benefitBit = 0,
+) => request("challenges", u, { eventUuid, ...(benefitBit ? {benefitBit} : {}) }, signal);
 export const verifyHolder = (
   u: Session,
   packet: AdmissionPacket,

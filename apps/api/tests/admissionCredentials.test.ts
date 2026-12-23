@@ -81,9 +81,9 @@ test("binds the signed digest to every deployment, holder, scanner and credentia
   assert.notEqual(hashTypedData({ ...typed, domain: { ...typed.domain, chainId: 1 } }), base);
   assert.equal(typed.domain.name, "ProleTicket Admission");
 });
-test("only entry credentials and valid identities are allowed", () => {
+test("only entry or one supported benefit and valid identities are allowed", () => {
   for (const change of [
-    { benefitBit: 1n },
+    { benefitBit: 3n },
     { tokenId: 0n },
     { eventId: 0n },
     { holder: zeroAddress },

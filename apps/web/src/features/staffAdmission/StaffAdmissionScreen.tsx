@@ -33,6 +33,8 @@ import {
 import { prepareWalletTransaction, sendEntry } from "./staffAdmissionWallet";
 import QrImage from "../qrCamera/QrImage";
 import QrCamera from "../qrCamera/QrCamera";
+import { BENEFITS, operationLabel } from "../admissionPass/admissionOperations";
+import VerifiedSupport from "./VerifiedSupport";
 
 type Page = ReturnType<typeof validateEventPage>;
 type Result = ReturnType<typeof validateConfirmation>;
@@ -54,6 +56,7 @@ export default function StaffAdmissionScreen({
   const [session, setSession] = useState<Session | null>(null);
   const [page, setPage] = useState<Page | null>(null);
   const [event, setEvent] = useState<StaffAdmissionEvent | null>(null);
+  const [operationBit, setOperationBit] = useState(0);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [packet, setPacket] = useState<AdmissionPacket | null>(null);
   const [manual, setManual] = useState("");
@@ -232,6 +235,7 @@ export default function StaffAdmissionScreen({
   function choose(e: StaffAdmissionEvent) {
     invalidate();
     setEvent(e);
+    setOperationBit(0);
     setReceipt(null);
     setMessage("");
     setChecked(false);
@@ -245,9 +249,9 @@ export default function StaffAdmissionScreen({
         setReceipt(null);
         const { u } = await fresh(c, session);
         requirePass(!stored(u), "Unresolved admission exists");
-        const res = await createStaffChallenge(u, event.eventUuid, c.signal);
+        const res = await createStaffChallenge(u, event.eventUuid, c.signal, operationBit);
         check(c);
-        const created = validateChallenge(res.data, event, address),
+        const created = validateChallenge(res.data, event, address, operationBit),
           lifetime = challengeLifetime(created, res);
         await fresh(c, u);
         check(c);
@@ -266,7 +270,7 @@ export default function StaffAdmissionScreen({
       const p = parseHolderQr(raw, challenge.challenge);
       setPacket(p);
       setManual("");
-      setMessage("Customer QR captured. Verify before admitting.");
+      setMessage("Customer QR captured. Verify before admitting or delivering benefits.");
       return true;
     } catch {
       setMessage("QR does not match the current staff challenge.");
@@ -302,7 +306,7 @@ export default function StaffAdmissionScreen({
         check(c, true);
         setPacket(scanned);
         setVerified(entry);
-        setMessage("Credential verified. The ticket has not been redeemed.");
+        setMessage("Credential verified. " + (entry.benefitBit ? "The benefit has not been consumed." : "The ticket has not been redeemed."));
       },
       "Verification failed. Request a fresh staff challenge and check the customer's ticket.",
     );
@@ -348,6 +352,7 @@ export default function StaffAdmissionScreen({
           variant: selected.variant,
           challenge: challengeAtClick.challenge,
           txHash: null,
+          ...(challengeAtClick.benefitBit ? {benefitBit: challengeAtClick.benefitBit} : {}),
         };
         syncGuard(u, guard, null);
         setPending(guard);
@@ -403,6 +408,7 @@ export default function StaffAdmissionScreen({
             saved.challenge === original.challenge &&
             saved.eventUuid === original.eventUuid &&
             saved.variant === original.variant &&
+            (saved.benefitBit ?? 0) === (original.benefitBit ?? 0) &&
             (saved.txHash === original.txHash || saved.txHash === null),
           "Pending entry changed",
         );
@@ -414,7 +420,7 @@ export default function StaffAdmissionScreen({
         setChecked(false);
         if (result.status === "UNCONFIRMED") {
           setMessage(
-            "No confirmed receipt yet. Do not admit or resend. Check again after inspecting the wallet.",
+            "No confirmed receipt yet. Do not admit, deliver a benefit, or resend. Check again after inspecting the wallet.",
           );
           return;
         }
@@ -424,7 +430,7 @@ export default function StaffAdmissionScreen({
         setMessage(
           result.status === "CONFIRMED"
             ? ""
-            : "Redemption reverted. Entry was not admitted. Generate a new challenge.",
+            : "Redemption reverted. Do not admit or deliver a benefit. Generate a new challenge.",
         );
       },
       "Receipt could not be reconciled. Keep the pending record and inspect the wallet; do not resend.",
@@ -479,7 +485,7 @@ export default function StaffAdmissionScreen({
     <main className="ptsa">
       <header className="ptsa-heading">
         <h1>Venue admission</h1>
-        <p>Verify and redeem tickets at the entrance.</p>
+        <p>Verify entry passes and consume one-time VIP benefits.</p>
       </header>
       {!enabled ? (
         <p role="alert">
@@ -504,10 +510,12 @@ export default function StaffAdmissionScreen({
             <section className="ptsa-panel" aria-label="Pending redemption">
               <h2>Pending redemption</h2>
               <p>
-                Do not admit until the receipt is confirmed. This record
+                Do not admit or deliver a benefit until the receipt is confirmed. This record
                 survives a wallet switch or reload.
               </p>
               <dl>
+                <dt>Operation</dt>
+                <dd>{operationLabel(pending.benefitBit ?? 0)}</dd>
                 <dt>Event reference</dt>
                 <dd>{pending.eventUuid}</dd>
                 <dt>Challenge reference</dt>
@@ -544,10 +552,9 @@ export default function StaffAdmissionScreen({
           )}
           {receipt?.status === "CONFIRMED" && (
             <section className="ptsa-confirmed" role="status">
-              <h2>Admission confirmed</h2>
+              <h2>{receipt.benefitBit ? "VIP benefit confirmed" : "Admission confirmed"}</h2>
               <p>
-                Blockchain redemption and receipt reconciliation succeeded. Do
-                not admit again if the holder has already entered.
+                {receipt.benefitBit ? `Deliver ${operationLabel(receipt.benefitBit)} once; consumption is confirmed on-chain.` : "Blockchain entry redemption and receipt reconciliation succeeded. Do not admit again if the holder has already entered."}
               </p>
               <dl>
                 <dt>Transaction</dt>
@@ -622,6 +629,12 @@ export default function StaffAdmissionScreen({
                 </p>
               ) : !challenge ? (
                 <>
+                  <label>Admission operation
+                    <select value={operationBit} disabled={!!busy} onChange={e => setOperationBit(Number(e.target.value))}>
+                      <option value={0}>Venue entry</option>
+                      {BENEFITS.map(b => <option key={b.bit} value={b.bit}>{b.label}</option>)}
+                    </select>
+                  </label>
                   <button type="button" disabled={!!busy} onClick={generate}>
                     Generate staff challenge
                   </button>
@@ -635,7 +648,7 @@ export default function StaffAdmissionScreen({
               ) : (
                 <>
                   <p className="ptsa-timer">
-                    Challenge expires in <strong>{seconds}s</strong>
+                    {operationLabel(challenge.benefitBit ?? 0)} · Challenge expires in <strong>{seconds}s</strong>
                   </p>
                   {!verified && !packet && (
                     <>
@@ -645,8 +658,8 @@ export default function StaffAdmissionScreen({
                         label="Staff challenge QR"
                       />
                       <details>
-                        <summary>Manual challenge code</summary>
-                        <code className="ptsa-code">{challenge.challenge}</code>
+                        <summary>{challenge.benefitBit ? "Manual benefit challenge JSON" : "Manual challenge code"}</summary>
+                        <code className="ptsa-code">{challenge.benefitBit ? JSON.stringify(challenge) : challenge.challenge}</code>
                       </details>
                       <QrCamera
                         key={challenge.challenge}
@@ -680,7 +693,9 @@ export default function StaffAdmissionScreen({
                   )}
                   {verified && (
                     <div className="ptsa-review">
-                      <h3>Verified — not yet admitted</h3>
+                      <h3>{verified.benefitBit ? "Verified — benefit not yet consumed" : "Verified — not yet admitted"}</h3>
+                      <p>{operationLabel(verified.benefitBit)}</p>
+                      {verified.benefitBit === 0 && <VerifiedSupport selections={verified.assistanceSelections} />}
                       <p>
                         {event.variant === "ERC721" ? "ERC-721" : "ERC-1155"} ·
                         Token #{verified.tokenId}
@@ -690,7 +705,7 @@ export default function StaffAdmissionScreen({
                         connected staff wallet. The wallet pays local test gas.
                       </p>
                       <button type="button" disabled={!!busy} onClick={submit}>
-                        Submit admission redemption
+                        {verified.benefitBit ? "Submit benefit consumption" : "Submit admission redemption"}
                       </button>
                     </div>
                   )}

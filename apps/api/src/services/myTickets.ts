@@ -190,7 +190,7 @@ async function verify(
       : null,
   };
 }
-async function preference(db: Pool | PoolClient, r: Row) {
+async function preference(db: Pool | PoolClient, r: Pick<Row, "id" | "owner_user_id" | "owner_wallet" | "generation" | "reservation_uuid">) {
   const current = (
     await db.query<{ generation: string; reservation_uuid: string | null }>(
       "SELECT generation::text,reservation_uuid FROM current_ticket_ownership WHERE primary_order_uuid=$1 AND owner_user_id=$2 AND owner_wallet=$3",
@@ -389,6 +389,23 @@ export async function updateAssistance(
   }
 }
 
+// This read is called ONLY after the exact scanner and signed entry have been
+// verified in the same transaction, with the primary order lock held by verifyAdmissionOwner.
+export async function readVerifiedEntryAssistance(
+  db: PoolClient, orderId: string, owner: {userId: string; address: Address}, generation: string,
+) {
+  const r = (await db.query<{generation: string; reservation_uuid: string | null}>(
+    "SELECT generation::text,reservation_uuid FROM current_ticket_ownership WHERE primary_order_uuid=$1 AND owner_user_id=$2 AND owner_wallet=$3",
+    [orderId, owner.userId, owner.address.toLowerCase()],
+  )).rows;
+  proof(r.length === 1 && r[0].generation === generation);
+  const pref = await preference(db, {
+    id: orderId, owner_user_id: owner.userId, owner_wallet: owner.address.toLowerCase() as Address,
+    generation, reservation_uuid: r[0].reservation_uuid,
+  });
+  return supportSelections(pref.assistance_mask);
+}
+
 // Proof only: no assistance, pricing or seller-history payload is returned to the admission API.
 export async function verifyAdmissionOwner(
   db: Pool | PoolClient,
@@ -423,6 +440,8 @@ export async function verifyAdmissionOwner(
     tokenId: proof.ticket.tokenId,
     holder: proof.ticket.holder,
     state: proof.ticket.state,
+    benefitsMask: proof.ticket.benefitsMask,
+    consumedBenefitsMask: proof.ticket.consumedBenefitsMask,
     eventId: proof.ticket.eventId,
   };
 }

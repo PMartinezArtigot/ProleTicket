@@ -3,14 +3,7 @@ import { money } from "../checkout/checkoutApi";
 import { confirmedAdmission } from "./ticketAdmission";
 import ManageAssistance from "./ManageAssistance";
 import type { Ticket } from "./ticketsApi";
-const BENEFITS = [
-  { bit: 1, label: "Priority entrance" },
-  { bit: 2, label: "VIP lounge" },
-  { bit: 4, label: "Merchandise" },
-  { bit: 8, label: "Meet and greet" },
-  { bit: 16, label: "Parking" },
-  { bit: 32, label: "Backstage access" },
-];
+import { BENEFITS } from "../admissionPass/admissionOperations";
 const formatTime = (seconds: string) => new Date(Number(seconds) * 1000).toLocaleString();
 export default function TicketDetails({
   ticket: t,

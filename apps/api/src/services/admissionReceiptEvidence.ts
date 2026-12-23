@@ -12,6 +12,7 @@ type DB = Pool | PoolClient;
 export interface IntentRow {
   challenge: Hex;
   event_uuid: string;
+  benefit_bit: number;
   manager_deployment_uuid: string;
   event_id: string;
   controller_uuid: string;
@@ -40,6 +41,7 @@ export interface IntentRow {
 }
 export interface ReceiptRow {
   challenge: Hex;
+  benefit_bit: number;
   controller_uuid: string;
   ticket_deployment_uuid: string;
   token_id: string;
@@ -98,7 +100,7 @@ export async function recordAdmissionIntent(
 export async function readIntent(db: DB, challenge: Hex, lock = false) {
   return (
     await db.query<IntentRow>(
-      `SELECT c.challenge,c.event_uuid,c.manager_deployment_uuid,c.event_id::text,c.controller_uuid,c.ticket_deployment_uuid,
+      `SELECT c.challenge,c.event_uuid,c.benefit_bit,c.manager_deployment_uuid,c.event_id::text,c.controller_uuid,c.ticket_deployment_uuid,
  c.scanner_user_id,c.scanner_wallet,c.assignment_uuid,c.issued_at_chain::text,c.deadline_chain::text,c.created_block_number::text,c.created_block_hash,c.expires_at,
  cl.primary_order_uuid,cl.owner_user_id,cl.owner_wallet,cl.owner_generation::text,cl.token_id::text,cl.credential_digest,
  a.signature_hash,i.calldata_hash,i.prepared_block_number::text,i.prepared_block_hash,
@@ -129,7 +131,7 @@ export function intentEvidence(row: IntentRow): EntryIntent {
     holder: getAddress(row.owner_wallet),
     scanner: getAddress(row.scanner_wallet),
     challenge: row.challenge,
-    benefitBit: 0n,
+    benefitBit: BigInt(row.benefit_bit),
     issuedAt: BigInt(row.issued_at_chain),
     deadline: BigInt(row.deadline_chain),
   };
@@ -178,7 +180,7 @@ export async function discoverAdmissionHash(e: EntryIntent, head: bigint) {
     (l) =>
       equal(l.args.credentialDigest, e.digest) &&
       equal(l.args.holder, c.holder) &&
-      l.args.benefitBit === 0n &&
+      l.args.benefitBit === c.benefitBit &&
       !l.removed,
   );
   demand(matches.length <= 1, "Ambiguous admission logs");
@@ -214,6 +216,7 @@ export function matchReceipt(
   demand(
     chain.proof.outcome === "CONFIRMED" &&
       row.challenge === intent.challenge &&
+      row.benefit_bit === intent.benefit_bit &&
       row.controller_uuid === intent.controller_uuid &&
       row.ticket_deployment_uuid === intent.ticket_deployment_uuid &&
       row.token_id === intent.token_id &&
@@ -260,7 +263,7 @@ export async function ticketAdmissionStatus(
   const receipt = (
     await pool.query<ReceiptRow>(
       `SELECT r.* FROM admission_redemption_receipts r JOIN admission_credential_claims cl ON cl.challenge=r.challenge
- WHERE r.ticket_deployment_uuid=$1 AND r.token_id=$2 AND cl.primary_order_uuid=$3 AND cl.owner_user_id=$4 AND cl.owner_wallet=$5 AND cl.owner_generation=$6`,
+ WHERE r.benefit_bit=0 AND r.ticket_deployment_uuid=$1 AND r.token_id=$2 AND cl.primary_order_uuid=$3 AND cl.owner_user_id=$4 AND cl.owner_wallet=$5 AND cl.owner_generation=$6`,
       [
         identity.ticketDeploymentUuid,
         identity.tokenId,

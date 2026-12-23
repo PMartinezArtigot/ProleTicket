@@ -217,6 +217,7 @@ test("verified revert never confirms even if the credential has expired", () => 
 test("reconstructs evidence from immutable intent, idempotency compares all receipt fields", () => {
   const row = {
     challenge: credential.challenge,
+    benefit_bit: 0,
     controller_uuid: "controller",
     ticket_deployment_uuid: "ticket",
     token_id: "1",
@@ -244,6 +245,7 @@ test("reconstructs evidence from immutable intent, idempotency compares all rece
   };
   const stored = {
     challenge: row.challenge,
+    benefit_bit: 0,
     controller_uuid: row.controller_uuid,
     ticket_deployment_uuid: row.ticket_deployment_uuid,
     token_id: row.token_id,
@@ -269,4 +271,31 @@ test("reconstructs evidence from immutable intent, idempotency compares all rece
   ])
     assert.throws(() => matchReceipt({ ...stored, ...patch }, row, mined));
   assert.throws(() => matchReceipt(stored, row, { ...mined, proof: { outcome: "REVERTED" } }));
+});
+
+test("benefit receipt proves exactly one specific consumed bit and is not entry evidence", () => {
+  const operation = { ...credential, benefitBit: 4n };
+  const operationDigest = digestOf(binding, operation);
+  const input = entryCall(binding, operation, sig).data;
+  const intent = { ...e, credential: operation, digest: operationDigest, calldataHash: keccak256(input) };
+  const benefitLog = (bit: bigint, tokenId = 1n): Log => ({
+    ...redeemed,
+    topics: encodeEventTopics({abi: admissionEvents, eventName: "BenefitConsumed",
+      args: {tokenId, benefitBit: bit}}) as Log["topics"],
+    data: "0x",
+  });
+  const accept = (bit: bigint) => ({
+    ...accepted, data: encodeAbiParameters(
+      [{type:"address"}, {type:"uint256"}, {type:"bytes32"}],
+      [operation.holder, bit, operationDigest]),
+  });
+  const verify = (logs: Log[]) => checkAdmissionReceipt(intent, txHash, {...tx, input},
+    {...receipt, logs} as TransactionReceipt, blockHash, 150n, 11n);
+  assert.deepEqual(verify([benefitLog(4n), accept(4n)]),
+    {outcome:"CONFIRMED", redemptionLogIndex:3, admissionLogIndex:4});
+  for (const logs of [[redeemed, accept(4n)], [benefitLog(1n),accept(4n)],
+    [benefitLog(4n,2n),accept(4n)], [benefitLog(4n),accept(0n)],
+    [accept(4n),benefitLog(4n)]])
+    assert.throws(() => verify(logs));
+  assert.throws(() => check(tx, {...receipt, logs:[benefitLog(4n), accept(4n)]} as TransactionReceipt));
 });

@@ -4,7 +4,7 @@ import { hashTypedData, getAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import decodeQR from "@paulmillr/qr/decode.js";
 import {
-  admissionTypes, canPrepareAdmission, parseChallenge, validatePrepared,
+  admissionTypes, canPrepareAdmission, canPrepareBenefit, parseChallenge, validatePrepared,
   validateAuthorized, makeLifetime, remainingMs, packetJson, type AdmissionTicket,
 } from "../src/features/admissionPass/admissionPassPolicy";
 import { walletPayload, signAdmission } from "../src/features/admissionPass/admissionWallet";
@@ -156,4 +156,26 @@ test("holder API sends only expected fields and identity with no-store and abort
     await assert.rejects(authorizePass(session, staff.challenge, sig, c.signal), /Admission unavailable/);
     assert.equal(count, 2);
   } finally { globalThis.fetch = original; }
+});
+
+test("holder can authorize only a known unused benefit after entry and with an explicit challenge envelope", () => {
+  const operation = {...staff,benefitBit:4};
+  const expected = parseChallenge(JSON.stringify(operation),eventId);
+  for(const bit of [0,3,64,"4"]) assert.throws(()=>parseChallenge(JSON.stringify({...staff,benefitBit:bit}),eventId));
+  const nextTyped = {...typed,message:{...typed.message,benefitBit:4n}};
+  const response = {...prepared,digest:hashTypedData(nextTyped),typedData:JSON.parse(JSON.stringify(nextTyped,(_k,v:unknown)=>typeof v==="bigint"?String(v):v))};
+  const holder = {...ticket,state:"REDEEMED" as const,redeemed:true,eventStatus:"PUBLISHED",benefitsMask:5,consumedBenefitsMask:1};
+  assert.equal(validatePrepared(response,holder,expected,session.address).typedData.message.benefitBit,4n);
+  assert.throws(()=>validatePrepared(response,{...holder,consumedBenefitsMask:5},expected,session.address));
+  assert.throws(()=>validatePrepared(response,{...holder,state:"ISSUED",redeemed:false},expected,session.address));
+  assert.throws(()=>validatePrepared(response,holder,parseChallenge(staff.challenge,eventId),session.address));
+});
+
+test("VIP pass button is eligible only after entry with a known unused benefit", () => {
+  const t = {state:"REDEEMED" as const,eventStatus:"PUBLISHED",redeemed:true,benefitsMask:5,consumedBenefitsMask:1};
+  assert.equal(canPrepareBenefit(t),true);
+  assert.equal(canPrepareBenefit({...t,consumedBenefitsMask:5}),false);
+  assert.equal(canPrepareBenefit({...t,state:"ISSUED",redeemed:false}),false);
+  assert.equal(canPrepareBenefit({...t,eventStatus:"CANCELLED"}),false);
+  assert.equal(canPrepareBenefit({...t,benefitsMask:64,consumedBenefitsMask:0}),false);
 });

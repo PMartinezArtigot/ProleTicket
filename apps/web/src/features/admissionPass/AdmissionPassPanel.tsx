@@ -1,4 +1,5 @@
 import QrCamera from "../qrCamera/QrCamera";
+import { operationLabel } from "./admissionOperations";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { matchingSession } from "../tickets/ticketsApi";
 import { assertConnected } from "../venueStaff/staffWallet";
@@ -244,7 +245,7 @@ export default function AdmissionPassPanel({
   return (
     <section className="pta-panel" aria-label="Admission pass">
       <header className="pta-heading">
-        <h2>Admission pass</h2>
+        <h2>{ticket.redeemed ? "VIP benefit pass" : "Admission pass"}</h2>
         <button
           type="button"
           className="ptt-secondary"
@@ -275,8 +276,7 @@ export default function AdmissionPassPanel({
         >
           <label htmlFor="pta-challenge">Staff challenge</label>
           <p className="pta-note">
-            Ask the venue staff at your entrance for a fresh challenge. Paste
-            the code or challenge JSON here.
+            Ask the assigned venue staff for a fresh entry or VIP benefit challenge. For a benefit, scan the QR or paste the full challenge JSON.
           </p>
           <textarea
             id="pta-challenge"
@@ -317,7 +317,10 @@ export default function AdmissionPassPanel({
       )}
       {phase === "review" && review && (
         <div className="pta-form">
-          <p>Authorize one entry for this ticket and the assigned scanner.</p>
+          <p>Authorize {operationLabel(Number(review.prepared.typedData.message.benefitBit))} once for this ticket and the assigned scanner.</p>
+          {review.prepared.typedData.message.benefitBit === 0n && <p className="pta-note">
+            If you requested accessibility assistance, only the assigned scanner can see your current requests after verifying your signed entry pass. Your requests are not included in the QR or blockchain transaction.
+          </p>}
           <dl className="pta-review">
             <dt>Scanner wallet</dt>
             <dd>{review.prepared.typedData.message.scanner}</dd>
@@ -329,7 +332,7 @@ export default function AdmissionPassPanel({
             wallet. No payment or blockchain transaction is sent by you.
           </p>
           <button type="button" onClick={() => void sign()}>
-            Sign admission pass
+            Sign pass
           </button>
           <button
             type="button"

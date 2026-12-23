@@ -1,18 +1,26 @@
 import { getAddress, hashTypedData, zeroAddress, zeroHash } from "viem";
 import type { Address, Hex } from "viem";
 import type { Ticket } from "../tickets/ticketsApi";
+import { benefitBit, eligibleBenefit } from "./admissionOperations";
 
 export type AdmissionTicket = Pick<Ticket, "orderId" | "ownerGeneration" | "eventId" |
-  "variant" | "contractAddress" | "tokenId" | "admissionStartsAt" | "admissionEndsAt">;
+  "variant" | "contractAddress" | "tokenId" | "admissionStartsAt" | "admissionEndsAt"> &
+  Partial<Pick<Ticket, "state" | "eventStatus" | "redeemed" | "benefitsMask" | "consumedBenefitsMask">>;
 
 export const admissionTicket = (t: Ticket): AdmissionTicket => ({
   orderId: t.orderId, ownerGeneration: t.ownerGeneration, eventId: t.eventId,
   variant: t.variant, contractAddress: t.contractAddress, tokenId: t.tokenId,
   admissionStartsAt: t.admissionStartsAt, admissionEndsAt: t.admissionEndsAt,
+  state: t.state, eventStatus: t.eventStatus, redeemed: t.redeemed,
+  benefitsMask: t.benefitsMask, consumedBenefitsMask: t.consumedBenefitsMask,
 });
 
 export const canPrepareAdmission = (t: Pick<Ticket, "state" | "eventStatus" | "redeemed">) =>
   t.state === "ISSUED" && t.eventStatus === "PUBLISHED" && !t.redeemed;
+
+export const canPrepareBenefit = (t: Pick<Ticket, "state" | "eventStatus" | "redeemed" | "benefitsMask" | "consumedBenefitsMask">) =>
+  t.state === "REDEEMED" && t.redeemed && t.eventStatus === "PUBLISHED" &&
+  [1,2,4,8,16,32].some(bit => eligibleBenefit(bit, t.benefitsMask, t.consumedBenefitsMask));
 
 export const admissionTypes = {
   AdmissionCredential: [
@@ -65,7 +73,7 @@ function expiry(v: unknown): string {
 }
 export interface StaffChallenge {
   challenge: Hex;
-  envelope?: { eventUuid: string; scanner: Address; deadline: bigint; expiresAt: string };
+  envelope?: { eventUuid: string; scanner: Address; deadline: bigint; expiresAt: string; benefitBit?: number };
 }
 export function parseChallenge(input: string, eventId: string): StaffChallenge {
   requirePass(input.length <= 1024, "Staff challenge is too long");
@@ -73,10 +81,14 @@ export function parseChallenge(input: string, eventId: string): StaffChallenge {
   if (raw.startsWith("0x")) return { challenge: hash(raw) };
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { throw new Error("Paste the staff challenge code or challenge JSON"); }
-  const v = record(parsed, ["version", "challenge", "eventUuid", "scanner", "deadline", "expiresAt"]);
+  const hasBenefit = typeof parsed === "object" && parsed !== null && Object.hasOwn(parsed, "benefitBit");
+  const v = record(parsed, ["version", "challenge", "eventUuid", "scanner", "deadline", "expiresAt", ...(hasBenefit ? ["benefitBit"] : [])]);
+  const bit = hasBenefit ? benefitBit(v.benefitBit) : 0;
+  requirePass(!hasBenefit || bit !== 0, "Invalid benefit challenge");
   requirePass(v.version === 1 && v.eventUuid === eventId, "Staff challenge is for another event or version");
   return { challenge: hash(v.challenge), envelope: {
     eventUuid: eventId, scanner: address(v.scanner), deadline: uint(v.deadline), expiresAt: expiry(v.expiresAt),
+    ...(bit ? {benefitBit: bit} : {}),
   } };
 }
 
@@ -104,10 +116,18 @@ export function validatePrepared(raw: unknown, t: AdmissionTicket, staff: StaffC
   };
   requirePass(same(message.ticket, t.contractAddress) && !same(domain.verifyingContract, message.ticket) &&
     message.tokenId === uint(t.tokenId) && message.tokenId > 0n && message.eventId > 0n &&
-    same(message.holder, wallet) && message.challenge === staff.challenge && message.benefitBit === 0n &&
+    same(message.holder, wallet) && message.challenge === staff.challenge && message.benefitBit === BigInt(staff.envelope?.benefitBit ?? 0) &&
     message.issuedAt > 0n && message.issuedAt >= uint(t.admissionStartsAt) &&
     message.deadline <= uint(t.admissionEndsAt) && message.deadline > message.issuedAt &&
     message.deadline - message.issuedAt <= 90n, "Prepared admission scope or time window is invalid");
+  if (message.benefitBit !== 0n) {
+    requirePass(t.state === "REDEEMED" && t.redeemed && t.eventStatus === "PUBLISHED" &&
+      eligibleBenefit(Number(message.benefitBit), t.benefitsMask ?? 0, t.consumedBenefitsMask ?? 0),
+      "Ticket has no unused entitlement for this VIP benefit");
+  } else if (t.state !== undefined) {
+    requirePass(t.state === "ISSUED" && !t.redeemed && t.eventStatus === "PUBLISHED",
+      "Ticket is no longer available for entry");
+  }
   const expiresAt = expiry(p.expiresAt);
   if (staff.envelope) requirePass(same(staff.envelope.scanner, message.scanner) &&
     staff.envelope.deadline === message.deadline && staff.envelope.expiresAt === expiresAt,

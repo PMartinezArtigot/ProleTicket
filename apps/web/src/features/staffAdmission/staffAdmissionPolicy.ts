@@ -1,3 +1,5 @@
+import { benefitBit } from "../admissionPass/admissionOperations";
+import { parseSupportSelections } from "../accessibility/assistanceOptions";
 import {
   decodeFunctionData,
   encodeFunctionData,
@@ -156,11 +158,13 @@ export function validateChallenge(
   raw: unknown,
   event: StaffAdmissionEvent,
   scanner: string,
+  expectedBenefit = 0,
 ) {
   const parsed = parseChallenge(JSON.stringify(raw), event.eventUuid);
   requirePass(
     parsed.envelope &&
       same(parsed.envelope.scanner, scanner) &&
+      (parsed.envelope.benefitBit ?? 0) === benefitBit(expectedBenefit) &&
       parsed.envelope.deadline > event.admissionStartsAt &&
       parsed.envelope.deadline <= event.admissionEndsAt,
   );
@@ -171,6 +175,7 @@ export function validateChallenge(
     scanner: parsed.envelope.scanner,
     deadline: String(parsed.envelope.deadline),
     expiresAt: parsed.envelope.expiresAt,
+    ...(expectedBenefit ? {benefitBit: expectedBenefit} : {}),
   };
 }
 export type Challenge = ReturnType<typeof validateChallenge>;
@@ -192,7 +197,10 @@ export function challengeLifetime(
 }
 export function parseHolderQr(raw: string, expected: Hex): AdmissionPacket {
   requirePass(raw.length <= 512, "Invalid admission QR code");
-  const p = record(JSON.parse(raw), ["version", "challenge", "signature"]);
+  const value: unknown = JSON.parse(raw);
+  const hasBenefit = typeof value === "object" && value !== null && Object.hasOwn(value, "benefitBit");
+  const p = record(value, [
+    ...(hasBenefit ? ["benefitBit"] : []),"version", "challenge", "signature"]);
   requirePass(
     p.version === 1 && hash(p.challenge) === expected,
     "QR belongs to a different staff challenge",
@@ -211,7 +219,10 @@ export async function validateVerified(
   packet: AdmissionPacket,
   scanner: string,
 ) {
+  const hasSupport = typeof raw === "object" && raw !== null && Object.hasOwn(raw, "assistanceSelections");
+  requirePass(!hasSupport || !c.benefitBit, "Assistance is not part of a benefit operation");
   const r = record(raw, [
+    ...(hasSupport ? ["assistanceSelections"] : []),
     "preparedBlock",
     "preparedBlockHash",
     "status",
@@ -263,7 +274,7 @@ export async function validateVerified(
       same(cred.scanner, scanner) &&
       same(cred.scanner, c.scanner) &&
       !same(cred.holder, zeroAddress) &&
-      cred.benefitBit === 0n &&
+      cred.benefitBit === BigInt(c.benefitBit ?? 0) &&
       cred.issuedAt >= event.admissionStartsAt &&
       cred.deadline === BigInt(c.deadline) &&
       cred.deadline <= event.admissionEndsAt &&
@@ -307,6 +318,8 @@ export async function validateVerified(
     value: "0x0" as const,
     tokenId: String(cred.tokenId),
     digest,
+    benefitBit: Number(cred.benefitBit),
+    assistanceSelections: hasSupport ? parseSupportSelections(r.assistanceSelections) : null,
   };
 }
 export type VerifiedEntry = Awaited<ReturnType<typeof validateVerified>>;
@@ -317,10 +330,14 @@ export interface PendingEntry {
   variant: "ERC721" | "ERC1155";
   challenge: Hex;
   txHash: Hex | null;
+  benefitBit?: number;
 }
 export function parsePending(raw: string | null): PendingEntry | null {
   if (raw === null) return null;
-  const p = record(JSON.parse(raw), [
+  const value: unknown = JSON.parse(raw);
+  const hasBenefit = typeof value === "object" && value !== null && Object.hasOwn(value, "benefitBit");
+  const p = record(value, [
+    ...(hasBenefit ? ["benefitBit"] : []),
     "version",
     "eventUuid",
     "variant",
@@ -334,6 +351,7 @@ export function parsePending(raw: string | null): PendingEntry | null {
     variant: variant(p.variant),
     challenge: hash(p.challenge),
     txHash: p.txHash === null ? null : hash(p.txHash),
+    ...(hasBenefit ? {benefitBit: benefitBit(p.benefitBit)} : {}),
   };
 }
 export const pendingKey = (userId: string, wallet: string) =>
@@ -349,6 +367,7 @@ export function validateConfirmation(raw: unknown, pending: PendingEntry) {
       ? [
           ...common,
           "variant",
+          ...(pending.benefitBit ? ["benefitBit"] : []),
           "transactionHash",
           "admittedAt",
           "blockNumber",
@@ -368,12 +387,14 @@ export function validateConfirmation(raw: unknown, pending: PendingEntry) {
     blockNumber = String(uint(r.blockNumber));
   requirePass(!pending.txHash || txHash === pending.txHash);
   if (s === "REVERTED") return { status: s, txHash, blockNumber } as const;
-  requirePass(r.variant === pending.variant && uint(r.admittedAt) > 0n);
+  requirePass(r.variant === pending.variant && uint(r.admittedAt) > 0n &&
+    (pending.benefitBit ? benefitBit(r.benefitBit) === pending.benefitBit : true));
   return {
     status: s,
     txHash,
     blockNumber,
     blockHash: hash(r.blockHash),
     admittedAt: String(r.admittedAt),
+    benefitBit: pending.benefitBit ?? 0,
   } as const;
 }

@@ -66,6 +66,10 @@ test(
           row.owner_generation,
         );
         assert.equal(proof.state, "REDEEMED");
+        if (e.credential.benefitBit !== 0n) {
+          assert.equal(proof.benefitsMask & e.credential.benefitBit,e.credential.benefitBit);
+          assert.equal(proof.consumedBenefitsMask & e.credential.benefitBit,e.credential.benefitBit);
+        }
         assert.equal(proof.tokenId, e.credential.tokenId);
         assert.equal(proof.eventUuid, row.event_uuid);
         assert.equal(proof.ticketDeploymentUuid, row.ticket_deployment_uuid);

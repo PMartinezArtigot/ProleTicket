@@ -20,8 +20,8 @@ BEGIN
   EXCEPTION WHEN check_violation THEN NULL;
   END;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='admission_redemption_receipts'::regclass
-    AND contype='u' AND pg_get_constraintdef(oid)='UNIQUE (ticket_deployment_uuid, token_id)')
-    THEN RAISE EXCEPTION 'Missing unique admission per ticket generation'; END IF;
+    AND contype='u' AND pg_get_constraintdef(oid)='UNIQUE (ticket_deployment_uuid, token_id, benefit_bit)')
+    THEN RAISE EXCEPTION 'Missing unique admission operation per ticket'; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='admission_redemption_receipts'::regclass
     AND contype='u' AND pg_get_constraintdef(oid)='UNIQUE (controller_uuid, transaction_hash)')
     THEN RAISE EXCEPTION 'Missing unique transaction binding'; END IF;

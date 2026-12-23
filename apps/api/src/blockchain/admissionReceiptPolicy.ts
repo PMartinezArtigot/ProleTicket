@@ -14,6 +14,7 @@ export const confirmAdmissionSchema = z
 
 export const admissionEvents = parseAbi([
   "event TicketRedeemed(uint256 indexed tokenId,address indexed holder,bytes32 credentialDigest)",
+  "event BenefitConsumed(uint256 indexed tokenId,uint256 indexed benefitBit)",
   "event AdmissionAccepted(uint256 indexed eventId,uint256 indexed tokenId,address indexed scanner,address holder,uint256 benefitBit,bytes32 credentialDigest)",
 ]);
 
@@ -107,44 +108,43 @@ export function checkAdmissionReceipt(
       r.logs.length === 2,
     "Admission receipt is not a successful entry within the credential window",
   );
-  // For both token standards entry emits exactly two logs, no native transfer,
-  // benefit consumption, mint or unrelated successful state change.
+  // Both entry and benefit operations emit exactly the expected ticket log and
+  // controller log, with no transfer or unrelated successful state change.
   const ticketLog = r.logs[0],
     controllerLog = r.logs[1];
   checkLog(ticketLog, r, e.binding.ticket);
   checkLog(controllerLog, r, e.binding.controller);
-  const a = parseEventLogs({
-    abi: admissionEvents,
-    eventName: "TicketRedeemed",
-    logs: [ticketLog],
-    strict: true,
-  });
+  const c = e.credential;
+  if (c.benefitBit === 0n) {
+    const [entry] = parseEventLogs({abi: admissionEvents, eventName: "TicketRedeemed", logs: [ticketLog], strict: true});
+    demand(entry && entry.args.tokenId === c.tokenId && equal(entry.args.holder, c.holder) &&
+      equal(entry.args.credentialDigest, e.digest), "Entry log fields mismatch");
+  } else {
+    const [benefit] = parseEventLogs({abi: admissionEvents, eventName: "BenefitConsumed", logs: [ticketLog], strict: true});
+    demand(benefit && benefit.args.tokenId === c.tokenId && benefit.args.benefitBit === c.benefitBit,
+      "Benefit log fields mismatch");
+  }
   const b = parseEventLogs({
     abi: admissionEvents,
     eventName: "AdmissionAccepted",
     logs: [controllerLog],
     strict: true,
   });
-  demand(a.length === 1 && b.length === 1, "Missing or invalid admission logs");
-  const redeemed = a[0],
-    accepted = b[0],
-    c = e.credential;
+  demand(b.length === 1, "Missing or invalid admission logs");
+  const accepted = b[0];
   demand(
-    redeemed.args.tokenId === c.tokenId &&
-      equal(redeemed.args.holder, c.holder) &&
-      equal(redeemed.args.credentialDigest, e.digest) &&
-      accepted.args.eventId === c.eventId &&
+    accepted.args.eventId === c.eventId &&
       accepted.args.tokenId === c.tokenId &&
       equal(accepted.args.scanner, c.scanner) &&
       equal(accepted.args.holder, c.holder) &&
-      accepted.args.benefitBit === 0n &&
+      accepted.args.benefitBit === c.benefitBit &&
       equal(accepted.args.credentialDigest, e.digest) &&
-      redeemed.logIndex! < accepted.logIndex!,
+      ticketLog.logIndex! < accepted.logIndex!,
     "Admission log fields or ordering mismatch",
   );
   return {
     outcome: "CONFIRMED",
-    redemptionLogIndex: redeemed.logIndex!,
+    redemptionLogIndex: ticketLog.logIndex!,
     admissionLogIndex: accepted.logIndex!,
   };
 }

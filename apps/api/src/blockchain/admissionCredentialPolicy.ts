@@ -28,7 +28,29 @@ const generation = z
   .string()
   .regex(/^(0|[1-9][0-9]{0,18})$/)
   .refine((v) => /^(0|[1-9][0-9]{0,18})$/.test(v) && BigInt(v) <= 9223372036854775807n);
-export const createChallengeSchema = z.object({ eventUuid: uuidSchema }).strict();
+export const BENEFIT_BITS = [0, 1, 2, 4, 8, 16, 32] as const;
+export type BenefitBit = (typeof BENEFIT_BITS)[number];
+export function isBenefitBit(bit: number): bit is BenefitBit {
+  return BENEFIT_BITS.some((b) => b === bit);
+}
+export const createChallengeSchema = z.object({
+  eventUuid: uuidSchema,
+  benefitBit: z.number().refine(isBenefitBit).optional(),
+}).strict();
+// Only one recognized entitlement at a time; entry and benefits are disjoint.
+export function assertOperation(
+  bit: bigint, state: string, benefitsMask: bigint, consumedMask: bigint,
+) {
+  demand(isBenefitBit(Number(bit)) && BigInt(Number(bit)) === bit,
+    "Invalid admission operation", 400);
+  if (bit === 0n) {
+    demand(state === "ISSUED", "Ticket is no longer available for entry", 409);
+  } else {
+    demand(state === "REDEEMED" && (benefitsMask & bit) === bit &&
+      (consumedMask & bit) === 0n,
+      "Benefit requires entry and an unused entitlement for this ticket", 409);
+  }
+}
 export const prepareCredentialSchema = z
   .object({ challenge: challengeSchema, orderId: uuidSchema, ownerGeneration: generation })
   .strict();
@@ -103,11 +125,11 @@ export function typedCredential(b: CredentialBinding, c: Credential) {
   demand(
     c.eventId > 0n &&
       c.tokenId > 0n &&
-      c.benefitBit === 0n &&
+      isBenefitBit(Number(c.benefitBit)) && BigInt(Number(c.benefitBit)) === c.benefitBit &&
       c.issuedAt > 0n &&
       c.deadline > c.issuedAt &&
       c.deadline - c.issuedAt <= MAX_CREDENTIAL_SECONDS,
-    "Invalid entry credential",
+    "Invalid admission credential",
   );
   demand(
     ![b.controller, b.ticket, c.holder, c.scanner].some((v) => equal(v, zeroAddress)) &&

@@ -8,11 +8,13 @@ import { verifyStaffScope } from "../blockchain/venueStaffChain.js";
 import type { StaffScope } from "../blockchain/venueStaffChain.js";
 import { demand, equal } from "../blockchain/venueStaffPolicy.js";
 import { loadEvent, freshScope, localStaffOnly, verifyStaffAssignmentAtScope } from "./venueStaff.js";
-import { verifyAdmissionOwner } from "./myTickets.js";
+import { verifyAdmissionOwner, readVerifiedEntryAssistance } from "./myTickets.js";
 import { recordAdmissionIntent } from "./admissionReceiptEvidence.js";
 import { resaleProofRegistry } from "./myTicketOwnership.js";
 import {
   admissionAbi,
+  assertOperation,
+  isBenefitBit,
   assertAlive,
   challengeKey,
   deadlineFor,
@@ -42,6 +44,7 @@ interface ChallengeRow {
   created_block_hash: Hex;
   expires_at: Date;
   alive: boolean;
+  benefit_bit: number;
 }
 interface ClaimRow {
   challenge: Hex;
@@ -180,7 +183,9 @@ export async function createAdmissionChallenge(
   actor: AuthenticatedUser,
   token: unknown,
   eventUuid: string,
+  benefitBit = 0,
 ) {
+  demand(isBenefitBit(benefitBit), "Invalid admission operation", 400);
   return scoped(pool, actor, token, "VENUE_STAFF", eventUuid, false, async (db, scope, time) => {
     const scanner = getAddress(actor.address.toLowerCase());
     const assignmentId = await verifyStaffAssignmentAtScope(db, scope, actor.userId, scanner);
@@ -190,8 +195,8 @@ export async function createAdmissionChallenge(
     const r = await db.query<{ expires_at: Date }>(
       `WITH now AS (SELECT clock_timestamp() AS t)
    INSERT INTO admission_challenges(challenge,event_uuid,manager_deployment_uuid,event_id,controller_uuid,ticket_deployment_uuid,
-     scanner_user_id,scanner_wallet,assignment_uuid,issued_at_chain,deadline_chain,created_block_number,created_block_hash,created_at,expires_at)
-   SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,t,t+($14::int*interval '1 second') FROM now RETURNING expires_at`,
+     scanner_user_id,scanner_wallet,assignment_uuid,issued_at_chain,deadline_chain,created_block_number,created_block_hash,created_at,expires_at,benefit_bit)
+   SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,t,t+($14::int*interval '1 second'),$15 FROM now RETURNING expires_at`,
       [
         challenge,
         eventUuid,
@@ -207,6 +212,7 @@ export async function createAdmissionChallenge(
         String(scope.blockNumber),
         scope.blockHash,
         Number(deadline - time),
+        benefitBit,
       ],
     );
     await ensureWallAlive(db, challenge);
@@ -217,6 +223,7 @@ export async function createAdmissionChallenge(
       scanner,
       deadline: String(deadline),
       expiresAt: r.rows[0].expires_at.toISOString(),
+      ...(benefitBit ? { benefitBit } : {}),
     };
   });
 }
@@ -264,14 +271,14 @@ async function provedCredential(
     "Ticket is not for this admission challenge",
     404,
   );
-  demand(p.state === "ISSUED", "Ticket is no longer available for entry", 409);
+  assertOperation(BigInt(c.benefit_bit), p.state, p.benefitsMask, p.consumedBenefitsMask);
   const credential: Credential = {
     eventId: scope.eventId,
     tokenId: p.tokenId,
     holder: getAddress(wallet),
     scanner: getAddress(c.scanner_wallet),
     challenge: c.challenge,
-    benefitBit: 0n,
+    benefitBit: BigInt(c.benefit_bit),
     issuedAt: BigInt(c.issued_at_chain),
     deadline: BigInt(c.deadline_chain),
   };
@@ -512,8 +519,16 @@ export async function verifyAdmissionCredential(
         scope.blockNumber,
         scope.blockHash,
       );
+      // No preference is read for holder preparation, signing, public events,
+      // reconciliation or VIP consumption. Only the exact scanner of a verified
+      // signed entry can see current-generation, explicitly selected support.
+      const support = c.benefit_bit === 0
+        ? await readVerifiedEntryAssistance(db, claim.primary_order_uuid,
+          { userId: claim.owner_user_id, address: claim.owner_wallet }, claim.owner_generation)
+        : undefined;
       return {
         ...intent,
+        ...(support !== undefined ? { assistanceSelections: support } : {}),
         status: "VERIFIED_NOT_SUBMITTED",
         eventUuid: scope.eventUuid,
         variant: p.variant,

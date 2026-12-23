@@ -150,12 +150,15 @@ export async function confirmAdmission(
       };
     } else {
       demand(owner.state === "REDEEMED", "Ticket is not redeemed on the current chain");
+      const bit = e.credential.benefitBit;
+      demand(bit === 0n || ((owner.benefitsMask & bit) === bit && (owner.consumedBenefitsMask & bit) === bit),
+        "Benefit is not consumed on the current chain");
       await assertConsumed(e, mined.blockNumber);
       await assertConsumed(e, scope.blockNumber);
       await db.query(
         `INSERT INTO admission_redemption_receipts(challenge,controller_uuid,ticket_deployment_uuid,token_id,transaction_hash,
-      receipt_block_number,receipt_block_hash,chain_timestamp,redemption_log_index,admission_log_index,reconciled_by)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(challenge) DO NOTHING`,
+      receipt_block_number,receipt_block_hash,chain_timestamp,redemption_log_index,admission_log_index,reconciled_by,benefit_bit)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(challenge) DO NOTHING`,
         [
           row.challenge,
           row.controller_uuid,
@@ -168,6 +171,7 @@ export async function confirmAdmission(
           mined.proof.redemptionLogIndex,
           mined.proof.admissionLogIndex,
           actor.userId,
+          row.benefit_bit,
         ],
       );
       const stored = await readReceipt(db, row.challenge);
@@ -180,6 +184,7 @@ export async function confirmAdmission(
         variant: ticket.variant,
         transactionHash: stored.transaction_hash,
         admittedAt: stored.chain_timestamp,
+        ...(row.benefit_bit ? { benefitBit: row.benefit_bit } : {}),
         blockNumber: stored.receipt_block_number,
         blockHash: stored.receipt_block_hash,
       };
