@@ -4,7 +4,11 @@ import type { Pool } from "pg";
 import { rateLimit } from "express-rate-limit";
 import type { AuthenticatedUser } from "../auth/session.js";
 import { SESSION_COOKIE } from "../auth/session.js";
-import { requireSession, requireRole, requireTrustedOrigin } from "../middleware/authorize.js";
+import {
+  requireSession,
+  requireRole,
+  requireTrustedOrigin,
+} from "../middleware/authorize.js";
 import {
   StaffError,
   demand,
@@ -15,6 +19,7 @@ import {
 } from "../blockchain/venueStaffPolicy.js";
 import { confirmAdmissionSchema } from "../blockchain/admissionReceiptPolicy.js";
 import { confirmAdmission } from "../services/admissionRedemption.js";
+import { listStaffAdmissionEvents } from "../services/staffAdmissionEvents.js";
 import { ResaleIntentError } from "../blockchain/resaleIntents.js";
 import {
   createChallengeSchema,
@@ -49,16 +54,26 @@ const run =
         res.status(e.status).json({ error: e.message });
         return;
       }
-      const code = typeof e === "object" && e !== null && "code" in e ? String(e.code) : "";
-      if (["23505", "23503", "23514", "40001", "40P01", "55P03"].includes(code)) {
+      const code =
+        typeof e === "object" && e !== null && "code" in e
+          ? String(e.code)
+          : "";
+      if (
+        ["23505", "23503", "23514", "40001", "40P01", "55P03"].includes(code)
+      ) {
         res
           .status(409)
-          .json({ error: "Admission state changed; refresh and retry with a current challenge" });
+          .json({
+            error:
+              "Admission state changed; refresh and retry with a current challenge",
+          });
         return;
       }
       // Never log challenge, signature, request body, SQL values, holder details or RPC calldata.
       console.error("[Admission credentials] Verification failed");
-      res.status(503).json({ error: "Admission credential verification unavailable" });
+      res
+        .status(503)
+        .json({ error: "Admission credential verification unavailable" });
     }
   };
 export function createAdmissionCredentialsRouter(pool: Pool) {
@@ -70,7 +85,9 @@ export function createAdmissionCredentialsRouter(pool: Pool) {
   router.use(
     rateLimit({
       windowMs: 60000,
-      limit: 60,
+      // The private HTTPS gateway is a shared upstream IP. Keep a coarse abuse cap;
+      // the per-account limit below retains the original 60 requests/minute.
+      limit: 240,
       standardHeaders: true,
       legacyHeaders: false,
       message: { error: "Too many admission requests" },
@@ -78,7 +95,43 @@ export function createAdmissionCredentialsRouter(pool: Pool) {
   );
   router.use(
     requireSession(pool),
-    requireTrustedOrigin(new URL(process.env.APP_ORIGIN ?? "http://localhost:5173")),
+    rateLimit({
+      windowMs: 60000,
+      limit: 60,
+      keyGenerator: (_req, res) =>
+        (res.locals.auth as AuthenticatedUser).userId,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: "Too many admission requests" },
+    }),
+    requireTrustedOrigin(
+      new URL(process.env.APP_ORIGIN ?? "http://localhost:5173"),
+    ),
+  );
+  router.post(
+    "/staff/events",
+    requireRole("VENUE_STAFF"),
+    run(async (req, res) => {
+      const body = req.body;
+      demand(
+        body &&
+          typeof body === "object" &&
+          !Array.isArray(body) &&
+          Object.keys(body).every((key) => key === "after"),
+        "Invalid event list request",
+        400,
+      );
+      const after =
+        body.after === undefined ? undefined : parse(uuidSchema, body.after);
+      res.json(
+        await listStaffAdmissionEvents(
+          pool,
+          actor(req, res),
+          req.cookies?.[SESSION_COOKIE],
+          after,
+        ),
+      );
+    }),
   );
   router.post(
     "/staff/challenges",
@@ -86,7 +139,12 @@ export function createAdmissionCredentialsRouter(pool: Pool) {
     run(async (req, res) => {
       const data = parse(createChallengeSchema, req.body);
       res.json(
-        await createAdmissionChallenge(pool, actor(req, res), req.cookies?.[SESSION_COOKIE], data.eventUuid),
+        await createAdmissionChallenge(
+          pool,
+          actor(req, res),
+          req.cookies?.[SESSION_COOKIE],
+          data.eventUuid,
+        ),
       );
     }),
   );

@@ -1,0 +1,134 @@
+.ptsa {
+  width: min(100%, 720px);
+  margin: 0 auto;
+  padding: clamp(12px, 4vw, 24px);
+  box-sizing: border-box;
+  display: grid;
+  gap: 16px;
+}
+.ptsa-heading h1,
+.ptsa-heading p,
+.ptsa h2,
+.ptsa h3,
+.ptsa p {
+  margin: 0;
+}
+.ptsa-heading {
+  display: grid;
+  gap: 6px;
+}
+.ptsa-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.ptsa-panel,
+.ptsa-confirmed {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #718099;
+  border-radius: 14px;
+  min-width: 0;
+}
+.ptsa button {
+  min-height: 44px;
+  padding: 10px 14px;
+  white-space: normal;
+}
+.ptsa .ptsa-secondary {
+  background: transparent;
+  color: inherit;
+  border: 1px solid #718099;
+}
+.ptsa-notice {
+  border-left: 3px solid #ce9c40;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.ptsa-events {
+  display: grid;
+  gap: 10px;
+}
+.ptsa-event {
+  display: grid;
+  text-align: left;
+  gap: 5px;
+  background: transparent;
+  color: inherit;
+  border: 1px solid #718099;
+  border-radius: 10px;
+}
+.ptsa-event[aria-pressed="true"] {
+  border: 2px solid #7c9bfb;
+}
+.ptsa-event span {
+  font-size: 0.85rem;
+}
+.ptsa-timer {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.ptsa-qr {
+  display: block;
+  width: min(100%, 330px);
+  height: auto;
+  aspect-ratio: 1;
+  justify-self: center;
+  background: #fff;
+}
+.ptsa-code,
+.ptsa dd {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.ptsa dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  min-width: 0;
+}
+.ptsa dt {
+  font-weight: 600;
+  font-size: 0.84rem;
+}
+.ptsa dd {
+  margin: 0 0 8px;
+  font-family: monospace;
+}
+.ptsa textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 16px;
+  padding: 10px;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  border: 1px solid #718099;
+}
+.ptsa-review {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #ce9c40;
+  border-radius: 10px;
+}
+.ptsa-confirmed {
+  border: 2px solid #36ad75;
+}
+.ptsa-confirmed h2 {
+  color: #36ad75;
+}
+.ptsa-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.ptsa-check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}

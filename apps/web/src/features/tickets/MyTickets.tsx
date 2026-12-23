@@ -1,5 +1,8 @@
 import AdmissionPassPanel from "../admissionPass/AdmissionPassPanel";
-import { admissionTicket, type AdmissionTicket } from "../admissionPass/admissionPassPolicy";
+import {
+  admissionTicket,
+  type AdmissionTicket,
+} from "../admissionPass/admissionPassPolicy";
 import ResaleFinancialHistory from "../resaleFinance/ResaleFinancialHistory";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -17,6 +20,7 @@ import {
 } from "./ticketsApi";
 import "./tickets.css";
 import "../admissionPass/admissionPass.css";
+import "../qrCamera/qrCamera.css";
 function Tickets({
   address,
   chainId,
@@ -32,7 +36,8 @@ function Tickets({
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [selection, setSelection] = useState<TicketReference | null>(null);
-  const [admissionSelection, setAdmissionSelection] = useState<AdmissionTicket | null>(null);
+  const [admissionSelection, setAdmissionSelection] =
+    useState<AdmissionTicket | null>(null);
   const [cancellation, setCancellation] = useState<Listing | null>(null);
   const closeListing = useCallback(() => setSelection(null), []);
   const active = useRef(false),
@@ -108,7 +113,10 @@ function Tickets({
         </p>
       ) : (
         <section className="ptt-toolbar">
-          <button disabled={busy || admissionSelection !== null} onClick={() => void run(null)}>
+          <button
+            disabled={busy || admissionSelection !== null}
+            onClick={() => void run(null)}
+          >
             Load / refresh my tickets
           </button>
           <Link to="/checkout">My orders</Link>
@@ -184,7 +192,10 @@ function Tickets({
           )}
           <div className="ptt-actions">
             {cursor && (
-              <button disabled={busy || admissionSelection !== null} onClick={() => void run(null)}>
+              <button
+                disabled={busy || admissionSelection !== null}
+                onClick={() => void run(null)}
+              >
                 First page
               </button>
             )}

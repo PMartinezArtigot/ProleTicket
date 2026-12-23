@@ -1,0 +1,30 @@
+.ptqr-camera {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.ptqr-camera-button {
+  min-height: 44px;
+}
+.ptqr-preview[hidden] {
+  display: none;
+}
+.ptqr-preview {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #718099;
+  border-radius: 12px;
+}
+.ptqr-preview video {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: #101318;
+  border-radius: 8px;
+}
+.ptqr-preview p {
+  margin: 0;
+  font-size: 0.85rem;
+  text-align: center;
+}
