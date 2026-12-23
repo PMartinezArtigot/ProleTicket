@@ -1,0 +1,93 @@
+.pt-report {
+  margin: 1rem 0;
+  border: 1px solid #83889b;
+  border-radius: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pt-report > summary {
+  cursor: pointer;
+  padding: 1rem;
+  font-weight: 650;
+}
+.pt-report-body {
+  display: grid;
+  gap: 1rem;
+  padding: 0 1rem 1rem;
+  min-width: 0;
+}
+.pt-report-body p {
+  margin: 0;
+  line-height: 1.55;
+}
+.pt-report-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.pt-report-header button {
+  min-height: 36px;
+  max-width: 100%;
+  white-space: normal;
+}
+.pt-report-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 0.75rem;
+}
+.pt-report-grid section {
+  border: 1px solid #83889b;
+  border-radius: 10px;
+  padding: 1rem;
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.pt-report-grid h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+.pt-report-grid dl {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+.pt-report-metric {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+.pt-report-metric dt {
+  min-width: 0;
+}
+.pt-report-metric dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.pt-report-progress {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.pt-report-progress progress {
+  width: 100%;
+  height: 0.65rem;
+  accent-color: #6589de;
+}
+.pt-report-note {
+  font-size: 0.85rem;
+  opacity: 0.82;
+}
+@media (max-width: 680px) {
+  .pt-report-header button {
+    width: 100%;
+  }
+}

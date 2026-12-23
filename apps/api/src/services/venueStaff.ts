@@ -110,6 +110,14 @@ async function scoped<T>(
   }
 }
 
+// Organizer-only read actions share the same identity, event and deployment proof.
+export function withOrganizerEventScope<T>(
+  pool: Pool, actor: Actor, token: unknown, eventUuid: string,
+  action: (db: PoolClient, scope: StaffScope) => Promise<T>,
+) {
+  return scoped(pool, actor, token, eventUuid, "ORGANIZER", action);
+}
+
 export async function eligibleStaff(db: DB, wallet: Address): Promise<string | null> {
   const r = await db.query<{ id: string }>(
     `SELECT u.id FROM users u JOIN wallet_links w ON w.user_id=u.id

@@ -1,8 +1,9 @@
+import OrganizerReport from "../features/organizerReport/OrganizerReport";
+import VenueStaffPanel from "../features/venueStaff/VenueStaffPanel";
 import { useEffect,useRef,useState } from 'react';
 import type { FormEvent,ReactNode } from 'react';
 import { useAccount,useSendTransaction,usePublicClient } from 'wagmi';
 import type { Address,Hex } from 'viem';
-import VenueStaffPanel from "../features/venueStaff/VenueStaffPanel";
 interface Props {userId:string;address:string;chainId:number}
 type Kind='CREATE'|'CATEGORY'|'SEATS'|'PUBLISH';
 interface EventRow {id:string;title:string;venue:string;description:string;variant:'ERC721'|'ERC1155';contract_address:Address;deployment_uuid:string;event_id:string|null;creation_tx_hash:Hex|null;publication_tx_hash:Hex|null;config:{maxSupply:string;saleStartsAt:string;saleEndsAt:string;resaleEndsAt:string;admissionStartsAt:string;admissionEndsAt:string}}
@@ -86,15 +87,13 @@ export default function OrganizerPanelV2(props:Props){
  {selected&&!d&&<p>Loading selected event…</p>}{d?.error&&<p role="alert">{d.error}</p>}
  {data&&<Panel><h3>{data.event.title} · {data.event.variant}</h3><p>{data.event.venue} · Capacity {data.event.config.maxSupply}</p><p>On-chain ID: {data.event.event_id??'Not confirmed'} · Verified chain state: <strong>{data.chainStatus}</strong></p><p>Deployment: {data.event.deployment_uuid}</p><p>Contract: {data.event.contract_address}</p>
  {controls(data.event,'CREATE',data.event.id,data.event.creation_tx_hash,data.chainStatus==='PENDING_CREATE',data.attempts)}
- {data.event.event_id&&<>  <VenueStaffPanel
-    userId={userId}
-    address={address}
-    chainId={chainId}
-    eventUuid={data.event.id}
-    managerDeploymentUuid={data.event.deployment_uuid}
-    manager={data.event.contract_address}
-    eventId={data.event.event_id}
-  /><h4>Ticket categories</h4><p>Configured capacity: {data.categories.reduce((n,c)=>n+Number(c.max_supply),0)} / {data.event.config.maxSupply}</p>
+ {data.event.event_id&&<><OrganizerReport userId={userId} address={address} chainId={chainId}
+      eventUuid={data.event.id} managerDeploymentUuid={data.event.deployment_uuid}
+      manager={data.event.contract_address} eventId={data.event.event_id} />
+    <VenueStaffPanel userId={userId} address={address} chainId={chainId}
+      eventUuid={data.event.id} managerDeploymentUuid={data.event.deployment_uuid}
+      manager={data.event.contract_address} eventId={data.event.event_id} />
+    <h4>Ticket categories</h4><p>Configured capacity: {data.categories.reduce((n,c)=>n+Number(c.max_supply),0)} / {data.event.config.maxSupply}</p>
  {data.chainStatus==='DRAFT'&&!data.event.publication_tx_hash&&<details><summary>Add ticket category</summary><form onSubmit={ev=>void newCategory(ev,data.event)}><fieldset disabled={busy}><legend>Category policy</legend><p><label>Name <input name="name" maxLength={100} required/></label></p><p><label>Description <textarea name="description" maxLength={1000}/></label></p><p><label>Capacity <input type="number" name="supply" min="1" max="100000" step="1" required/></label></p><p><label>Face value (€) <input name="price" inputMode="decimal" required/></label></p><p><label>Resale ceiling (€) <input name="cap" inputMode="decimal" required/></label></p><p><label><input type="checkbox" name="assigned"/> Assigned seating</label></p><fieldset><legend>VIP benefits</legend>{bits.map(([b,name])=><p key={b}><label><input type="checkbox" name={`benefit-${b}`}/> {name}</label> <label>Optional description <input name={`description-${b}`} maxLength={500}/></label></p>)}</fieldset><button>Save category intent</button></fieldset></form></details>}
  {data.categories.map(c=><Panel key={c.id}><h4>{c.name}</h4><p>{c.description}</p><p>On-chain category ID: {c.category_id??'Not confirmed'} · {c.max_supply} tickets · {eur(c.face_value_minor)} · resale ceiling {eur(c.max_resale_price_minor)}</p><p>{c.assigned_seating?'Assigned seats':'General admission'}</p><p>Benefits: {bits.filter(([b])=>(c.benefits_mask&b)===b).map(([b,n])=>`${n}${data.benefits.find(x=>x.category_uuid===c.id&&x.benefit_bit===b)?.description?` (${data.benefits.find(x=>x.category_uuid===c.id&&x.benefit_bit===b)?.description})`:''}`).join(', ')||'None'}</p>{controls(data.event,'CATEGORY',c.id,c.creation_tx_hash,data.chainStatus==='DRAFT',data.attempts)}
  {c.assigned_seating&&<><p>Seats configured: {c.configured_seats}/{c.max_supply} · SQL-confirmed: {c.confirmed_seats}/{c.max_supply}</p>{c.category_id&&data.chainStatus==='DRAFT'&&!data.event.publication_tx_hash&&Number(c.configured_seats)<Number(c.max_supply)&&<details><summary>Add seat registration batch</summary><form onSubmit={ev=>void newBatch(ev,data.event,c)}><fieldset disabled={busy}><legend>Physical seats</legend><p><label>Section code <input name="code" maxLength={40} placeholder="NORTH" required/></label></p><p><label>Section display name <input name="section" maxLength={100} placeholder="North stand" required/></label></p><p>One seat per line: ROW,SEAT[,W/C/WC]. W = wheelchair-accessible space; C = companion seat. No personal information.</p><p><label>Seats <textarea name="seats" rows={5} placeholder={'A,1\nA,2,W\nA,3,C'} required/></label></p><button>Save and seal batch</button></fieldset></form></details>}{data.batches.filter(b=>b.category_uuid===c.id).map(b=><Panel key={b.id}><p>Batch: {b.seat_count} seats · {b.registration_tx_hash?'SQL confirmed':'Awaiting confirmation'}</p><details><summary>View physical seats</summary><ul>{data.seats.filter(s=>s.batch_uuid===b.id).map(s=><li key={s.id}>{s.section_code} · {s.row_label}/{s.seat_label}{s.wheelchair_accessible?' · wheelchair-accessible':''}{s.companion_seat?' · companion seat':''}</li>)}</ul></details>{controls(data.event,'SEATS',b.id,b.registration_tx_hash,data.chainStatus==='DRAFT'&&!!b.sealed_at,data.attempts)}</Panel>)}</>}

@@ -22,6 +22,7 @@ import {
   reconcileVenueStaff,
   localStaffOnly,
 } from "../services/venueStaff.js";
+import { organizerEventReport } from "../services/organizerEventReport.js";
 function actor(req: Request, res: Response) {
   const a = res.locals.auth as AuthenticatedUser;
   demand(
@@ -33,7 +34,7 @@ function actor(req: Request, res: Response) {
   return a;
 }
 const run =
-  (fn: (req: Request, res: Response) => Promise<void>): RequestHandler =>
+  (fn: (req: Request, res: Response) => Promise<void>, report = false): RequestHandler =>
   async (req, res) => {
     try {
       localStaffOnly();
@@ -47,13 +48,13 @@ const run =
       if (["23505", "23514", "23503", "40001", "40P01"].includes(code)) {
         res
           .status(409)
-          .json({ error: "Permission evidence conflict; refresh and verify existing transactions" });
+          .json({ error: report ? "Event report changed; refresh and retry" : "Permission evidence conflict; refresh and verify existing transactions" });
         return;
       }
-      console.error("[Venue staff] Operation failed");
+      console.error(report ? "[Organizer report] Read failed" : "[Venue staff] Operation failed");
       res
         .status(503)
-        .json({ error: "Venue staff verification unavailable; preserve the submitted transaction hash" });
+        .json({ error: report ? "Event report unavailable; verify the active deployment" : "Venue staff verification unavailable; preserve the submitted transaction hash" });
     }
   };
 export function createVenueStaffRouter(pool: Pool) {
@@ -90,6 +91,17 @@ export function createVenueStaffRouter(pool: Pool) {
         ),
       );
     }),
+  );
+  router.get(
+    "/events/:id/report",
+    run(async (req, res) => {
+      demand(Object.keys(req.query).length === 0, "Invalid report query", 400);
+      res.json(
+        await organizerEventReport(
+          pool, actor(req, res), req.cookies?.[SESSION_COOKIE], parse(uuidSchema, req.params.id),
+        ),
+      );
+    }, true),
   );
   router.post(
     "/events/:id/prepare",
