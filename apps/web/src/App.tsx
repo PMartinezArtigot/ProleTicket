@@ -10,6 +10,7 @@ import MyTickets from "./features/tickets/MyTickets";
 import ResaleCatalogue from './features/resaleCatalogue/ResaleCatalogue';
 import ResaleListingDetail from './features/resaleCatalogue/ResaleListingDetail';
 import ResaleCheckoutPage from './features/resaleCheckout/ResaleCheckoutPage';
+import StaffAdmission from "./features/staffAdmission/StaffAdmission"
 
 import "./App.css";
 
@@ -54,6 +55,9 @@ export default function App() {
                 <Link to="/my-tickets">
                      My tickets
                 </Link>
+                <Link to="/staff/admission">
+                Venue admission
+                </Link>
             </nav>
 
             <Routes>
@@ -97,6 +101,10 @@ export default function App() {
                 <Route
                     path="/resale/:listingId/checkout"
                     element={<ResaleCheckoutPage />}
+                />
+                <Route 
+                path="/staff/admission"
+                element={<StaffAdmission />}
                 />
             </Routes>
         </>

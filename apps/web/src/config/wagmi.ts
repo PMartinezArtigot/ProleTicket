@@ -9,9 +9,9 @@ export const config = createConfig({
   connectors: [
     injected()
   ],
-
+///"http://127.0.0.1:8545"
   transports: {
-    [hardhat.id]: http("http://127.0.0.1:8545"),
+    [hardhat.id]: http(import.meta.env.VITE_LOCAL_RPC_URL || undefined),
 
     [arbitrumSepolia.id]: http(
       "https://sepolia-rollup.arbitrum.io/rpc"
