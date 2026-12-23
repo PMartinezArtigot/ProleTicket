@@ -1,0 +1,42 @@
+.pt-admin {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.pt-admin > button {
+  justify-self: start;
+}
+.pt-admin-section {
+  display: grid;
+  gap: 0.8rem;
+}
+.pt-admin-section > button {
+  justify-self: start;
+}
+.pt-admin-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: end;
+  border-top: 1px solid var(--pt-border);
+  padding-top: 1rem;
+}
+.pt-admin-controls h4,
+.pt-admin-controls p,
+.pt-admin-controls > div {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.pt-admin-controls textarea {
+  width: 100%;
+}
+.pt-admin table td {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.pt-admin table th {
+  min-width: 110px;
+}
+.pt-admin .pt-table-scroll {
+  margin-bottom: 0.65rem;
+}

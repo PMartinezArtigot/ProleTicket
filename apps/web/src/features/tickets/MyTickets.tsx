@@ -1,8 +1,6 @@
+import Disclosure from "../../components/ui/Disclosure";
 import AdmissionPassPanel from "../admissionPass/AdmissionPassPanel";
-import {
-  admissionTicket,
-  type AdmissionTicket,
-} from "../admissionPass/admissionPassPolicy";
+import { admissionTicket, type AdmissionTicket } from "../admissionPass/admissionPassPolicy";
 import ResaleFinancialHistory from "../resaleFinance/ResaleFinancialHistory";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -11,13 +9,7 @@ import TicketCard from "./TicketCard";
 import SellerListingPanel from "../resale/SellerListingPanel";
 import SellerHistory from "../resale/SellerHistory";
 import type { Listing, TicketReference } from "../resale/resaleApi";
-import {
-  matchingSession,
-  fetchTickets,
-  saveAssistance,
-  type Ticket,
-  type TicketPage,
-} from "./ticketsApi";
+import { matchingSession, fetchTickets, saveAssistance, type Ticket, type TicketPage } from "./ticketsApi";
 import "./tickets.css";
 import "../admissionPass/admissionPass.css";
 import "../qrCamera/qrCamera.css";
@@ -36,8 +28,7 @@ function Tickets({
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [selection, setSelection] = useState<TicketReference | null>(null);
-  const [admissionSelection, setAdmissionSelection] =
-    useState<AdmissionTicket | null>(null);
+  const [admissionSelection, setAdmissionSelection] = useState<AdmissionTicket | null>(null);
   const [cancellation, setCancellation] = useState<Listing | null>(null);
   const closeListing = useCallback(() => setSelection(null), []);
   const active = useRef(false),
@@ -65,10 +56,7 @@ function Tickets({
       document.removeEventListener("visibilitychange", visibility);
     };
   }, []);
-  async function run(
-    after: string | null,
-    edit?: { ticket: Ticket; values: number[] },
-  ) {
+  async function run(after: string | null, edit?: { ticket: Ticket; values: number[] }) {
     if (locked.current) return;
     locked.current = true;
     const generation = epoch.current;
@@ -82,8 +70,7 @@ function Tickets({
       if (edit) await saveAssistance(u, edit.ticket, edit.values);
       const result = await fetchTickets(u, after);
       const fresh = await matchingSession(address, chainId);
-      if (fresh.userId !== u.userId)
-        throw new Error("Session changed; reload tickets");
+      if (fresh.userId !== u.userId) throw new Error("Session changed; reload tickets");
       if (active.current && generation === epoch.current) {
         setPage(result);
         setCursor(after);
@@ -102,29 +89,22 @@ function Tickets({
       <header className="ptt-hero">
         <p className="ptt-eyebrow">PROLETICKET · LOCAL PROTOTYPE</p>
         <h1>My Tickets</h1>
-        <p>
-          Your verified tickets, seating, VIP benefits and private assistance.
-        </p>
+        <p>Your verified tickets, seating, VIP benefits and private assistance.</p>
       </header>
       {!address || chainId !== 31337 ? (
         <p role="alert">
-          Connect the local test wallet and <Link to="/workspace">sign in</Link>{" "}
-          before loading your tickets.
+          Connect the local test wallet and <Link to="/workspace">sign in</Link> before loading your tickets.
         </p>
       ) : (
         <section className="ptt-toolbar">
-          <button
-            disabled={busy || admissionSelection !== null}
-            onClick={() => void run(null)}
-          >
+          <button disabled={busy || admissionSelection !== null} onClick={() => void run(null)}>
             Load / refresh my tickets
           </button>
           <Link to="/checkout">My orders</Link>
           <p className="ptt-note">
-            Active listings have a Manage cancellation button on the ticket.
-            Private ticket details clear when you switch away. Reload to verify
-            ownership again. An in-progress resale authorization stays in memory
-            until you submit or close it.
+            Active listings have a Manage cancellation button on the ticket. Private ticket details clear when
+            you switch away. Reload to verify ownership again. An in-progress resale authorization stays in
+            memory until you submit or close it.
           </p>
         </section>
       )}
@@ -161,8 +141,8 @@ function Tickets({
       {page && !admissionSelection && (
         <>
           <p className="ptt-note">
-            Verified local block {page.verifiedBlock}. Primary and resale
-            tickets you currently own; refresh for current status.
+            Verified local block {page.verifiedBlock}. Primary and resale tickets you currently own; refresh
+            for current status.
           </p>
           {page.tickets.length === 0 ? (
             <p>No verified tickets currently owned on this page.</p>
@@ -183,19 +163,14 @@ function Tickets({
                       contractAddress: t.contractAddress,
                     })
                   }
-                  onSave={(ticket, values) =>
-                    void run(cursor, { ticket, values })
-                  }
+                  onSave={(ticket, values) => void run(cursor, { ticket, values })}
                 />
               ))}
             </div>
           )}
           <div className="ptt-actions">
             {cursor && (
-              <button
-                disabled={busy || admissionSelection !== null}
-                onClick={() => void run(null)}
-              >
+              <button disabled={busy || admissionSelection !== null} onClick={() => void run(null)}>
                 First page
               </button>
             )}
@@ -222,7 +197,12 @@ function Tickets({
         />
       )}
       {address && chainId === 31337 && !admissionSelection && (
-        <ResaleFinancialHistory address={address} chainId={chainId} />
+        <Disclosure
+          title="Resale financial history"
+          description="Review recorded simulated fees and proceeds."
+        >
+          <ResaleFinancialHistory address={address} chainId={chainId} />
+        </Disclosure>
       )}
     </main>
   );

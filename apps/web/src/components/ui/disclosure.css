@@ -1,0 +1,60 @@
+.pt-disclosure {
+  min-width: 0;
+  border: 1px solid var(--pt-border);
+  border-radius: var(--pt-radius);
+  background: var(--pt-surface);
+  overflow-wrap: anywhere;
+}
+.pt-disclosure > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--pt-space);
+  gap: 1rem;
+  list-style: none;
+}
+.pt-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.pt-disclosure-text {
+  display: grid;
+  gap: 0.25rem;
+}
+.pt-disclosure-text strong {
+  font-size: 1.15rem;
+}
+.pt-disclosure-text > span {
+  color: var(--pt-muted);
+  font-size: 0.84rem;
+  font-weight: 400;
+}
+.pt-disclosure-chevron {
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  color: var(--pt-muted);
+  flex: none;
+  margin: 0 0.3rem 0.3rem;
+}
+.pt-disclosure[open] > summary {
+  border-bottom: 1px solid var(--pt-border);
+}
+.pt-disclosure[open] > summary .pt-disclosure-chevron {
+  transform: rotate(225deg);
+  margin-bottom: -0.3rem;
+}
+.pt-disclosure-body {
+  min-width: 0;
+  padding: var(--pt-space);
+}
+.pt-disclosure-body > section {
+  min-width: 0;
+}
+.pt-disclosure-body > section > h2:first-child {
+  font-size: 1.25rem;
+}
+.pt-disclosure-body > section > p {
+  margin-bottom: 0.8rem;
+}

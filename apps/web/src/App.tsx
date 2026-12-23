@@ -1,112 +1,61 @@
-import { Link, Route, Routes } from "react-router-dom";
-
-import WalletConnection from "./components/WalletConnection";
-import Authentication from "./components/Authentication";
-
+import { lazy, Suspense } from "react";
+import { Link, Route, Routes, useLocation } from "react-router-dom";
+import SiteHeader from "./components/layout/SiteHeader";
+const Workspace = lazy(() => import("./features/workspace/Workspace"));
 import EventCatalogue from "./features/catalogue/EventCatalogue";
-import EventDetails from "./features/catalogue/EventDetails";
-import CheckoutPage from "./features/checkout/CheckoutPage";
-import MyTickets from "./features/tickets/MyTickets";
-import ResaleCatalogue from './features/resaleCatalogue/ResaleCatalogue';
-import ResaleListingDetail from './features/resaleCatalogue/ResaleListingDetail';
-import ResaleCheckoutPage from './features/resaleCheckout/ResaleCheckoutPage';
-import StaffAdmission from "./features/staffAdmission/StaffAdmission"
-
+const EventDetails = lazy(() => import("./features/catalogue/EventDetails"));
+const CheckoutPage = lazy(() => import("./features/checkout/CheckoutPage"));
+const MyTickets = lazy(() => import("./features/tickets/MyTickets"));
+const ResaleCatalogue = lazy(() => import("./features/resaleCatalogue/ResaleCatalogue"));
+const ResaleListingDetail = lazy(() => import("./features/resaleCatalogue/ResaleListingDetail"));
+const ResaleCheckoutPage = lazy(() => import("./features/resaleCheckout/ResaleCheckoutPage"));
+const StaffAdmission = lazy(() => import("./features/staffAdmission/StaffAdmission"));
 import "./App.css";
 
-function Workspace() {
-    return (
-        <main>
-            <h1>ProleTicket</h1>
-
-            <p>Blockchain-based venue ticketing system</p>
-
-            <p>Development prototype — Test networks only</p>
-
-            <WalletConnection />
-
-            <Authentication />
-        </main>
-    );
-}
-
 export default function App() {
-    return (
-        <>
-            <nav
-                style={{
-                    display: "flex",
-                    gap: "1rem",
-                    padding: "1rem"
-                }}
-            >
-                <Link to="/catalogue">
+  const { pathname } = useLocation();
+  return (
+    <div className="pt-app">
+      <SiteHeader />
+      <div id="main-content" className="pt-page" tabIndex={-1}>
+        <Suspense
+          key={pathname}
+          fallback={
+            <main className="pt-surface" role="status">
+              Loading page…
+            </main>
+          }
+        >
+          <Routes>
+            <Route path="/" element={<EventCatalogue />} />
+            <Route path="/catalogue" element={<EventCatalogue />} />
+            <Route path="/catalogue/:eventId" element={<EventDetails />} />
+            <Route path="/workspace" element={<Workspace />} />
+            <Route path="/checkout" element={<CheckoutPage />} />
+            <Route path="/my-tickets" element={<MyTickets />} />
+            <Route path="/resale" element={<ResaleCatalogue />} />
+            <Route path="/resale/:listingId" element={<ResaleListingDetail />} />
+            <Route path="/resale/:listingId/checkout" element={<ResaleCheckoutPage />} />
+            <Route path="/staff/admission" element={<StaffAdmission />} />
+            <Route
+              path="*"
+              element={
+                <main className="pt-empty-page">
+                  <h1>Page not found</h1>
+                  <p>This page does not exist.</p>
+                  <Link className="pt-link-button" to="/catalogue">
                     Explore events
-                </Link>
-                <Link to="/resale">
-                    Resale tickets
-                </Link>
-                <Link to="/workspace">
-                    My workspace
-                </Link>
-                <Link to="/checkout">
-                     My orders
-                </Link>
-                <Link to="/my-tickets">
-                     My tickets
-                </Link>
-                <Link to="/staff/admission">
-                Venue admission
-                </Link>
-            </nav>
-
-            <Routes>
-                <Route path="/" element={<EventCatalogue />} />
-
-                <Route
-                    path="/catalogue"
-                    element={<EventCatalogue />}
-                />
-
-                <Route
-                    path="/catalogue/:eventId"
-                    element={<EventDetails />}
-                />
-
-                <Route
-                    path="/workspace"
-                    element={<Workspace />}
-                />
-
-                <Route
-                    path="*"
-                    element={<p>Page not found.</p>}
-                />
-                <Route
-                    path="/checkout"
-                    element={<CheckoutPage />}
-                />
-                <Route
-                    path="/my-tickets"
-                element={<MyTickets />}
-                />
-                <Route 
-                    path="/resale" 
-                    element={<ResaleCatalogue />}
-                 />
-                <Route 
-                    path="/resale/:listingId"
-                    element={<ResaleListingDetail />} 
-                />
-                <Route
-                    path="/resale/:listingId/checkout"
-                    element={<ResaleCheckoutPage />}
-                />
-                <Route 
-                path="/staff/admission"
-                element={<StaffAdmission />}
-                />
-            </Routes>
-        </>
-    );
+                  </Link>
+                </main>
+              }
+            />
+          </Routes>
+        </Suspense>
+      </div>
+      <footer className="pt-site-footer">
+        <span>ProleTicket</span>
+        <span>Test networks · Simulated payments only</span>
+      </footer>
+    </div>
+  );
 }

@@ -1,0 +1,213 @@
+/* Shared skin for existing feature modules. Layout-specific rules stay with
+   each feature; QR bitmap surfaces deliberately remain white. */
+.pt-check,
+.ptt,
+.ptrb,
+.ptsa,
+.ptrc,
+.ptc {
+  width: 100%;
+  min-width: 0;
+}
+.pt-check .pt-check-hero,
+.ptt .ptt-hero,
+.ptc .ptc-hero {
+  background: var(--pt-hero);
+  color: var(--pt-hero-text);
+}
+.pt-check .pt-check-hero p,
+.ptt .ptt-hero p,
+.ptc .ptc-hero p {
+  color: var(--pt-hero-muted);
+}
+.pt-check .pt-check-card,
+.pt-check .pt-check-field,
+.ptt .ptt-ticket,
+.ptrb .ptrb-panel,
+.ptrb .ptrb-field,
+.ptsa .ptsa-panel,
+.pts-panel,
+.ptc-panel,
+.ptf-panel,
+.pta-panel,
+.pt-staff-panel,
+.pt-report {
+  background: var(--pt-surface);
+  border-color: var(--pt-border);
+}
+.ptt .ptt-ticket-header,
+.ptc .ptc-card-banner {
+  background: var(--pt-hero);
+  color: var(--pt-hero-text);
+}
+.pt-check button:not(.pt-check-secondary),
+.ptt button:not(.ptt-secondary),
+.ptrb .ptrb-primary,
+.ptc .ptc-button,
+.ptrc .ptrc-primary {
+  background: var(--pt-primary);
+  border-color: var(--pt-primary);
+  color: var(--pt-primary-text);
+}
+.pt-check button.pt-check-secondary,
+.ptt button.ptt-secondary,
+.ptrb .ptrb-secondary {
+  background: var(--pt-surface);
+  color: var(--pt-text);
+  border-color: var(--pt-border);
+}
+.pt-check .pt-check-muted,
+.ptt .ptt-note,
+.ptrb .ptrb-muted,
+.pt-staff-muted,
+.pt-report-note {
+  color: var(--pt-muted);
+  opacity: 1;
+}
+.pt-check .pt-check-card > *,
+.ptt .ptt-ticket-body > * {
+  margin-block-end: 0.75rem;
+}
+.pt-check .pt-check-card > :last-child,
+.ptt .ptt-ticket-body > :last-child {
+  margin-block-end: 0;
+}
+.pt-check .pt-check-choice,
+.ptt .pt-check-choice,
+.ptrb .ptrb-choice {
+  align-items: flex-start;
+}
+.pt-check .pt-check-choice input,
+.ptt .pt-check-choice input,
+.ptrb .ptrb-choice input {
+  accent-color: var(--pt-primary);
+}
+.pt-check :focus-visible,
+.ptt :focus-visible,
+.ptrb :focus-visible,
+.ptc :focus-visible {
+  outline-color: var(--pt-focus);
+}
+.ptt .ptt-ticket-body details {
+  border-color: var(--pt-border);
+}
+.ptt .ptt-ticket-body p {
+  overflow-wrap: anywhere;
+}
+.ptt .ptt-grid {
+  align-items: stretch;
+}
+.ptt .ptt-ticket {
+  display: flex;
+  flex-direction: column;
+}
+.ptt .ptt-ticket-body {
+  flex: 1;
+}
+.pt-staff-card,
+.pt-report-grid section,
+.pts-record,
+.ptf-entry,
+.ptsa-panel {
+  border-color: var(--pt-border);
+}
+.pt-report-grid section,
+.pt-staff-card {
+  background: var(--pt-surface-soft);
+}
+.ptsa button:not(:disabled),
+.pta-panel button:not(:disabled) {
+  min-height: 44px;
+}
+.ptsa dl dd,
+.pta-panel dd {
+  overflow-wrap: anywhere;
+}
+.ptsa .ptsa-heading {
+  margin-bottom: 0.5rem;
+}
+.ptsa .ptsa-panel {
+  box-shadow: var(--pt-shadow);
+}
+.ptsa .ptsa-toolbar {
+  align-items: center;
+  gap: 0.7rem;
+}
+.ptsa .ptsa-toolbar button {
+  flex: 1 1 190px;
+}
+.ptqr-preview {
+  border-color: var(--pt-border);
+}
+.pt-report-progress progress {
+  accent-color: var(--pt-primary);
+}
+.pt-report-grid .pt-report-metric {
+  gap: 0.7rem;
+}
+.pt-report-grid .pt-report-metric dd {
+  color: var(--pt-text);
+}
+.pt-report-note,
+.pt-staff-muted {
+  color: var(--pt-muted);
+}
+.pt-app .pt-brand-mark {
+  color: var(--pt-primary-text);
+}
+.ptt .ptt-ticket-header h2,
+.pt-check .pt-check-hero h1 {
+  color: var(--pt-hero-text);
+}
+.ptt .ptt-ticket-header p {
+  color: var(--pt-hero-muted);
+}
+.ptsa .ptsa-confirmed {
+  background: var(--pt-positive-bg);
+  border-color: var(--pt-positive);
+  color: var(--pt-text);
+}
+.ptsa .ptsa-confirmed h2 {
+  color: var(--pt-positive);
+}
+.ptsa .ptsa-review {
+  border-color: var(--pt-warning);
+  background: var(--pt-warning-bg);
+}
+.ptsa .ptsa-support {
+  background: var(--pt-surface);
+  border-color: var(--pt-border);
+}
+.ptsa .ptsa-event {
+  background: var(--pt-surface);
+  border-color: var(--pt-border);
+}
+.ptsa .ptsa-event[aria-pressed="true"] {
+  border-color: var(--pt-primary);
+}
+.ptsa .ptsa-heading {
+  padding: var(--pt-space);
+  border-radius: var(--pt-radius);
+  background: var(--pt-hero);
+  color: var(--pt-hero-text);
+}
+.ptsa .ptsa-heading p {
+  color: var(--pt-hero-muted);
+}
+.ptt .pt-disclosure button.pt-button-secondary {
+  background: var(--pt-surface);
+  color: var(--pt-text);
+  border-color: var(--pt-border);
+}
+@media (max-width: 520px) {
+  .ptt .ptt-toolbar button,
+  .pt-check .pt-check-review > button {
+    width: 100%;
+  }
+  .ptrb-facts {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .ptrb-facts dd {
+    overflow-wrap: anywhere;
+  }
+}

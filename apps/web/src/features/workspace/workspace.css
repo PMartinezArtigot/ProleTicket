@@ -1,0 +1,108 @@
+.pt-workspace {
+  display: grid;
+  gap: 1.1rem;
+  max-width: 1240px;
+  margin: auto;
+  min-width: 0;
+}
+.pt-workspace > .pt-page-heading {
+  margin-bottom: 0.3rem;
+}
+.pt-auth-stack,
+.pt-workspace-tools {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+}
+.pt-workspace-card {
+  background: var(--pt-surface);
+  border: 1px solid var(--pt-border);
+  border-radius: var(--pt-radius);
+  padding: var(--pt-space);
+  display: grid;
+  gap: 0.95rem;
+  min-width: 0;
+  box-shadow: var(--pt-shadow);
+}
+.pt-workspace-card h2,
+.pt-workspace-card p,
+.pt-workspace-tools > h2 {
+  margin: 0;
+}
+.pt-workspace-card .pt-section-header h2 {
+  margin-bottom: 0.3rem;
+}
+.pt-wallet-address {
+  justify-self: start;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  padding: 0.5rem 0.7rem;
+}
+.pt-role-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.pt-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 0.75rem;
+}
+.pt-tool-link {
+  position: relative;
+  display: grid;
+  text-decoration: none;
+  gap: 0.3rem;
+  background: var(--pt-surface);
+  border: 1px solid var(--pt-border);
+  border-radius: var(--pt-radius);
+  padding: 1rem 2.3rem 1rem 1rem;
+  color: var(--pt-text);
+  min-width: 0;
+}
+.pt-tool-link strong {
+  font-size: 1rem;
+}
+.pt-tool-link > span:not(.pt-tool-arrow) {
+  color: var(--pt-muted);
+  font-size: 0.83rem;
+}
+.pt-tool-link:hover {
+  border-color: var(--pt-link);
+  box-shadow: var(--pt-shadow);
+}
+.pt-tool-arrow {
+  position: absolute;
+  right: 1rem;
+  top: 1rem;
+  font-size: 1.25rem;
+  color: var(--pt-link);
+}
+.pt-profile-form {
+  display: grid;
+  gap: 0.8rem;
+}
+.pt-profile-form fieldset {
+  display: grid;
+  gap: 0.65rem;
+}
+.pt-profile-form input:not([type="checkbox"]),
+.pt-profile-form select {
+  width: min(100%, 550px);
+}
+.pt-legacy-workspace article {
+  background: var(--pt-surface-soft);
+  border-color: var(--pt-border) !important;
+  border-radius: var(--pt-radius);
+}
+.pt-legacy-workspace fieldset {
+  display: grid;
+  gap: 0.55rem;
+}
+.pt-legacy-workspace label {
+  display: grid;
+  gap: 0.35rem;
+}
+.pt-legacy-workspace button {
+  margin: 0.25rem 0.25rem 0.25rem 0;
+}

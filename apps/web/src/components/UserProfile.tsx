@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -21,10 +20,7 @@ interface UserProfileProps {
   userId: string;
 }
 
-async function requestProfile(
-  expectedUserId: string,
-  init?: RequestInit,
-): Promise<Profile> {
+async function requestProfile(expectedUserId: string, init?: RequestInit): Promise<Profile> {
   const response = await fetch("/api/profile/me", {
     ...init,
     credentials: "same-origin",
@@ -34,9 +30,7 @@ async function requestProfile(
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(
-      data?.error ?? `HTTP ${response.status}`,
-    );
+    throw new Error(data?.error ?? `HTTP ${response.status}`);
   }
 
   if (!data?.profile) {
@@ -48,53 +42,37 @@ async function requestProfile(
   // Do not display another account's profile
   // if the browser session has changed.
   if (result.profile.userId !== expectedUserId) {
-    throw new Error(
-      "Authenticated account has changed. Sign in again.",
-    );
+    throw new Error("Authenticated account has changed. Sign in again.");
   }
 
   return result.profile;
 }
 
-function formatDate(
-  value: string,
-  locale: Locale,
-): string {
+function formatDate(value: string, locale: Locale): string {
   return new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
 }
 
-export default function UserProfile({
-  userId,
-}: UserProfileProps) {
-  const [profile, setProfile] =
-    useState<Profile | null>(null);
+export default function UserProfile({ userId }: UserProfileProps) {
+  const [profile, setProfile] = useState<Profile | null>(null);
 
-  const [displayName, setDisplayName] =
-    useState("");
+  const [displayName, setDisplayName] = useState("");
 
-  const [email, setEmail] =
-    useState("");
+  const [email, setEmail] = useState("");
 
-  const [locale, setLocale] =
-    useState<Locale>("en-GB");
+  const [locale, setLocale] = useState<Locale>("en-GB");
 
-  const [loading, setLoading] =
-    useState(true);
+  const [loading, setLoading] = useState(true);
 
-  const [busy, setBusy] =
-    useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const [revision, setRevision] =
-    useState(0);
+  const [revision, setRevision] = useState(0);
 
-  const [error, setError] =
-    useState("");
+  const [error, setError] = useState("");
 
-  const [notice, setNotice] =
-    useState("");
+  const [notice, setNotice] = useState("");
 
   // Retrieve the user's existing profile.
   useEffect(() => {
@@ -117,11 +95,7 @@ export default function UserProfile({
         if (!controller.signal.aborted) {
           setProfile(null);
 
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to retrieve profile",
-          );
+          setError(err instanceof Error ? err.message : "Unable to retrieve profile");
         }
       })
       .finally(() => {
@@ -144,21 +118,14 @@ export default function UserProfile({
 
   const dirty =
     profile !== null &&
-    (
-      displayName.trim() !==
-        (profile.displayName ?? "") ||
-      email.trim() !==
-        (profile.email ?? "") ||
-      locale !== profile.preferredLocale
-    );
+    (displayName.trim() !== (profile.displayName ?? "") ||
+      email.trim() !== (profile.email ?? "") ||
+      locale !== profile.preferredLocale);
 
-  const disabled =
-    busy || loading || profile === null;
+  const disabled = busy || loading || profile === null;
 
   // Submit the updated profile.
-  async function saveProfile(
-    event: FormEvent<HTMLFormElement>,
-  ) {
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (disabled || !dirty) {
@@ -170,23 +137,20 @@ export default function UserProfile({
     setNotice("");
 
     try {
-      const updated = await requestProfile(
-        userId,
-        {
-          method: "PUT",
+      const updated = await requestProfile(userId, {
+        method: "PUT",
 
-          headers: {
-            "Content-Type": "application/json",
-          },
-
-          body: JSON.stringify({
-            expectedUserId: userId,
-            displayName: displayName.trim() || null,
-            email: email.trim() || null,
-            preferredLocale: locale,
-          }),
+        headers: {
+          "Content-Type": "application/json",
         },
-      );
+
+        body: JSON.stringify({
+          expectedUserId: userId,
+          displayName: displayName.trim() || null,
+          email: email.trim() || null,
+          preferredLocale: locale,
+        }),
+      });
 
       setProfile(updated);
       setDisplayName(updated.displayName ?? "");
@@ -195,11 +159,7 @@ export default function UserProfile({
 
       setNotice("Profile updated successfully.");
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to update profile",
-      );
+      setError(err instanceof Error ? err.message : "Unable to update profile");
 
       // Require a successful refresh before
       // another modification can be attempted.
@@ -227,9 +187,8 @@ export default function UserProfile({
       <h2>User profile</h2>
 
       <p>
-        Profile information is stored off-chain.
-        Your wallet and application permissions
-        cannot be modified here.
+        Profile information is stored off-chain. Your wallet and application permissions cannot be modified
+        here.
       </p>
 
       {loading && <p>Loading profile...</p>}
@@ -237,25 +196,19 @@ export default function UserProfile({
       {!loading && profile && (
         <>
           <p>
-            <strong>Registered:</strong>{" "}
-            {formatDate(profile.createdAt, locale)}
+            <strong>Registered:</strong> {formatDate(profile.createdAt, locale)}
           </p>
 
           <p>
             <strong>Last profile update:</strong>{" "}
-            {profile.updatedAt
-              ? formatDate(profile.updatedAt, locale)
-              : "Not updated yet"}
+            {profile.updatedAt ? formatDate(profile.updatedAt, locale) : "Not updated yet"}
           </p>
 
-          <form onSubmit={saveProfile}>
+          <form className="pt-profile-form" onSubmit={saveProfile}>
             <fieldset disabled={disabled}>
               <legend>Personal information</legend>
-
               <p>
-                <label htmlFor="profile-display-name">
-                  Display name
-                </label>
+                <label htmlFor="profile-display-name">Display name</label>
 
                 <br />
 
@@ -264,18 +217,13 @@ export default function UserProfile({
                   type="text"
                   maxLength={80}
                   value={displayName}
-                  onChange={(event) =>
-                    setDisplayName(event.target.value)
-                  }
+                  onChange={(event) => setDisplayName(event.target.value)}
                   autoComplete="nickname"
                   placeholder="Optional display name"
                 />
               </p>
-
               <p>
-                <label htmlFor="profile-email">
-                  Email address
-                </label>
+                <label htmlFor="profile-email">Email address</label>
 
                 <br />
 
@@ -284,67 +232,34 @@ export default function UserProfile({
                   type="email"
                   maxLength={254}
                   value={email}
-                  onChange={(event) =>
-                    setEmail(event.target.value)
-                  }
+                  onChange={(event) => setEmail(event.target.value)}
                   autoComplete="email"
                   placeholder="Optional email address"
                 />
               </p>
-
+              <p>Email is optional and unverified. It is not used for authentication or wallet recovery.</p>
               <p>
-                Email is optional and unverified.
-                It is not used for authentication
-                or wallet recovery.
-              </p>
-
-              <p>
-                <label htmlFor="profile-locale">
-                  Regional preference
-                </label>
+                <label htmlFor="profile-locale">Regional preference</label>
 
                 <br />
 
                 <select
                   id="profile-locale"
                   value={locale}
-                  onChange={(event) =>
-                    setLocale(event.target.value as Locale)
-                  }
+                  onChange={(event) => setLocale(event.target.value as Locale)}
                 >
-                  <option value="en-GB">
-                    English (United Kingdom)
-                  </option>
+                  <option value="en-GB">English (United Kingdom)</option>
 
-                  <option value="es-ES">
-                    Spanish (Spain)
-                  </option>
+                  <option value="es-ES">Spanish (Spain)</option>
 
-                  <option value="ca-ES">
-                    Catalan (Spain)
-                  </option>
+                  <option value="ca-ES">Catalan (Spain)</option>
                 </select>
               </p>
-
-              <p>
-                Regional preference controls date
-                formatting, not interface language.
-              </p>
-
-              <button
-                type="submit"
-                disabled={disabled || !dirty}
-              >
+              <p>Regional preference controls date formatting, not interface language.</p>
+              <button type="submit" disabled={disabled || !dirty}>
                 {busy ? "Saving..." : "Save profile"}
-              </button>
-
-              {" "}
-
-              <button
-                type="button"
-                disabled={disabled || !dirty}
-                onClick={resetForm}
-              >
+              </button>{" "}
+              <button type="button" disabled={disabled || !dirty} onClick={resetForm}>
                 Cancel changes
               </button>
             </fieldset>
@@ -353,22 +268,14 @@ export default function UserProfile({
       )}
 
       <p>
-        <button
-          type="button"
-          disabled={loading || busy}
-          onClick={reloadProfile}
-        >
+        <button type="button" disabled={loading || busy} onClick={reloadProfile}>
           Refresh profile
         </button>
       </p>
 
-      {notice && (
-        <p role="status">{notice}</p>
-      )}
+      {notice && <p role="status">{notice}</p>}
 
-      {error && (
-        <p role="alert">{error}</p>
-      )}
+      {error && <p role="alert">{error}</p>}
     </section>
   );
 }

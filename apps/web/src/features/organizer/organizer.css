@@ -1,0 +1,168 @@
+.pto {
+  display: grid;
+  gap: 1.15rem;
+  min-width: 0;
+}
+.pto h2,
+.pto h3,
+.pto h4 {
+  margin: 0 0 0.45rem;
+}
+.pto-list,
+.pto-form,
+.pto-event-detail,
+.pto-category {
+  border: 1px solid var(--pt-border);
+  border-radius: var(--pt-radius);
+  padding: var(--pt-space);
+  min-width: 0;
+  background: var(--pt-surface);
+}
+.pto-form > summary {
+  color: var(--pt-link);
+  padding: 0.25rem;
+}
+.pto-form[open] > summary {
+  margin-bottom: 1rem;
+}
+.pto-form fieldset {
+  border-color: var(--pt-border);
+}
+.pto-form .pto-submit {
+  justify-self: start;
+}
+.pto-benefits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 1rem;
+}
+.pto-benefit {
+  display: grid;
+  gap: 0.45rem;
+  background: var(--pt-surface-soft);
+  padding: 0.75rem;
+  border-radius: var(--pt-small-radius);
+}
+.pto-benefit > label:first-child {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-weight: 650;
+}
+.pto-event-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+.pto button.pto-event-option {
+  display: grid;
+  justify-items: start;
+  text-align: left;
+  background: var(--pt-surface-soft);
+  color: var(--pt-text);
+  border-color: var(--pt-border);
+  padding: 1rem;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.pto button.pto-event-option[aria-pressed="true"] {
+  border-color: var(--pt-primary);
+  box-shadow: inset 0 0 0 1px var(--pt-primary);
+}
+.pto-event-option span:not(.pt-pill) {
+  font-size: 0.82rem;
+  color: var(--pt-muted);
+}
+.pto-event-detail {
+  display: grid;
+  gap: 1rem;
+}
+.pto-event-hero {
+  background: var(--pt-hero);
+  color: var(--pt-hero-text);
+  padding: 1.15rem;
+  border-radius: var(--pt-radius);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+.pto-event-hero h3 {
+  margin: 0.5rem 0;
+  font-size: 1.45rem;
+  color: inherit;
+}
+.pto-event-hero p {
+  color: var(--pt-hero-muted);
+}
+.pto-event-hero .pt-pill {
+  margin-bottom: 0.4rem;
+}
+.pto-category,
+.pto-batch {
+  display: grid;
+  gap: 0.6rem;
+}
+.pto-batch {
+  padding: 0.85rem;
+  background: var(--pt-surface-soft);
+  border-radius: var(--pt-radius);
+  border: 1px solid var(--pt-border);
+}
+.pto-transaction {
+  display: grid;
+  gap: 0.65rem;
+  background: var(--pt-surface-soft);
+  border: 1px solid var(--pt-border);
+  border-radius: var(--pt-small-radius);
+  padding: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pto-transaction p {
+  margin: 0;
+}
+.pto-verify {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: end;
+}
+.pto-verify label {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.pto-transaction > button {
+  justify-self: start;
+}
+.pto-transaction ul {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pto .pt-actions button {
+  background: var(--pt-surface);
+  color: var(--pt-text);
+  border-color: var(--pt-border);
+}
+@media (max-width: 520px) {
+  .pto-list,
+  .pto-form,
+  .pto-event-detail,
+  .pto-category,
+  .pto-transaction {
+    padding: 0.8rem;
+  }
+  .pto-verify button {
+    width: 100%;
+  }
+}
+.pto-form label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.pto-category .pto-transaction {
+  margin-top: 0.25rem;
+}
