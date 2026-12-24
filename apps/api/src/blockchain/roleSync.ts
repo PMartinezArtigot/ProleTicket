@@ -1,3 +1,4 @@
+import { network } from "./network.js";
 import "dotenv/config";
 import pg from "pg";
 import type { PoolClient } from "pg";
@@ -165,7 +166,7 @@ async function cycle() {
 
 async function main() {
   // Never run this worker against the isolated API test databases.
-  if (process.env.PGDATABASE !== "proleticket" ||
+  if (network.testnet || process.env.PGDATABASE !== "proleticket" ||
       process.env.PGHOST !== "127.0.0.1" || process.env.ROLE_SYNC_ENABLED !== "true" ||
       process.env.NODE_ENV !== "development") {
     throw new Error("Enable role sync only for the local proleticket development database");

@@ -1,3 +1,7 @@
+import { getOperationalGasPrice, estimateOperationalGas } from "./gasPricing.js";
+import { sendSignedTransaction } from "./broadcast.js";
+import { currentSnapshot } from "./client.js";
+import { CHAIN_ID, network } from "./network.js";
 import type { Pool, PoolClient } from "pg";
 import { keccak256, parseAbi, TransactionReceiptNotFoundError } from "viem";
 import type { Address, Hex, TransactionSerializedLegacy } from "viem";
@@ -166,12 +170,7 @@ async function canonical(v: Registry, j: Job, e: CancellationEvidence) {
 }
 async function current(v: Registry) {
   await assertVersionSnapshots(v.parent.versions);
-  const h = await publicClient.getBlock({ blockTag: "latest" });
-  requireListing(
-    h.number === v.parent.versions.v2.blockNumber &&
-      equalHex(h.hash, v.parent.versions.v2.blockHash),
-    "Head changed during cancellation preflight",
-  );
+  const h = await currentSnapshot(v.parent.versions.v2.blockNumber, v.parent.versions.v2.blockHash);
   return h.timestamp;
 }
 async function liveProof(
@@ -182,7 +181,7 @@ async function liveProof(
   e: CancellationEvidence,
 ) {
   requireListing(j.live && j.active, "Cancellation expired or seller inactive");
-  const p = await verifyCancellationListing(pool, j.listing_uuid, j.id, true);
+  const p = await verifyCancellationListing(pool, j.listing_uuid, j.id, true, v);
   requireListing(
     p &&
       p.market.id === j.marketplace_uuid &&
@@ -257,13 +256,13 @@ export async function prepareCancellationAttempt(
   const p = await liveProof(pool, db, v, j, e);
   const [[nonce, pending], estimate, gasPrice, balance] = await Promise.all([
     nonces(account),
-    publicClient.estimateGas({
+    estimateOperationalGas({
       account: account.address,
       to: call.to,
       data: call.data,
       value: 0n,
     }),
-    publicClient.getGasPrice(),
+    getOperationalGasPrice(),
     publicClient.getBalance({ address: account.address }),
   ]);
   const gas = cancellationGas(
@@ -275,7 +274,7 @@ export async function prepareCancellationAttempt(
   requireListing(
     nonce === pending &&
       gas <= CANCELLATION_GAS_BUDGET &&
-      balance >= gas * gasPrice,
+      (!network.testnet || gas * gasPrice <= 20_000_000_000_000_000n) && balance >= gas * gasPrice,
     "Cancellation nonce or gas funding unavailable",
   );
   await db.query("BEGIN");
@@ -303,7 +302,7 @@ export async function prepareCancellationAttempt(
     await current(v);
     const raw = await account.signTransaction({
       type: "legacy",
-      chainId: 31337,
+      chainId: CHAIN_ID,
       nonce,
       to: call.to,
       data: call.data,
@@ -467,7 +466,7 @@ export async function recoverCancellationAttempt(
       await liveProof(pool, db, v, j, e);
     }
     await current(v);
-    const hash = await publicClient.sendRawTransaction({
+    const hash = await sendSignedTransaction({
       serializedTransaction: a.signed_transaction,
     });
     requireListing(

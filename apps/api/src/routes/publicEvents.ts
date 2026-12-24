@@ -1,3 +1,4 @@
+import { safeNetworkError } from "../blockchain/network.js";
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -113,7 +114,7 @@ export function createPublicEventsRouter(pool:Pool, reader:CatalogueReader=creat
   router.use(rateLimit({windowMs:60_000,limit:60,standardHeaders:true,legacyHeaders:false,message:{error:'Too many catalogue requests'}}));
   const run=(fn:(req:Request)=>Promise<unknown>)=>async(req:Request,res:Response)=>{
     try { res.json(await fn(req)); }
-    catch(e){ if(hidden(e)){res.status(404).json({error:'Event or category not found'});return;} if(e instanceof EventError&&e.status===400){res.status(400).json({error:e.message});return;} console.error('[Public catalogue]',e instanceof Error?e.message:'Unknown error');res.status(503).json({error:'Catalogue verification unavailable'}); }
+    catch(e){ if(hidden(e)){res.status(404).json({error:'Event or category not found'});return;} if(e instanceof EventError&&e.status===400){res.status(400).json({error:e.message});return;} console.error('[Public catalogue]',safeNetworkError(e));res.status(503).json({error:'Catalogue verification unavailable'}); }
   };
   router.get('/',run(req=>reader.list(input(page,req.query))));
   router.get('/:id',run(req=>reader.detail(input(uuid,req.params.id))));

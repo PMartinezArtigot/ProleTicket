@@ -1,3 +1,5 @@
+import { network } from "./network.js";
+import { CHAIN_ID } from "./network.js";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { encodeAbiParameters, getAddress, keccak256, parseAbi, toHex, zeroAddress, zeroHash } from "viem";
@@ -8,14 +10,14 @@ import { assertVersionSnapshots } from "./deploymentRegistry.js";
 import type { VerifiedTicketRegistry } from "./ticketDeploymentRegistry.js";
 
 export const manifestPath = new URL(
-  "../../../../deployments/local/admission-controllers.json",
+  `../../../../deployments/${network.mode}/admission-controllers.json`,
   import.meta.url,
 );
 const artifactPath = new URL(
-  "../../../../packages/contracts/artifacts/contracts/AdmissionController.sol/AdmissionController.json",
+  `../../../../packages/contracts/${network.artifactDir}/contracts/AdmissionController.sol/AdmissionController.json`,
   import.meta.url,
 );
-export const ADMIN = getAddress("0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266");
+export const ADMIN = network.accounts.admin;
 export const admissionRole = keccak256(toHex("ADMISSION_ROLE"));
 export const roleAbi = parseAbi([
   "function hasRole(bytes32 role, address account) view returns (bool)",
@@ -69,8 +71,8 @@ const schema = z
     controllerVersion: z.literal(1),
     kind: z.literal("AdmissionControllers"),
     status: z.literal("READY"),
-    network: z.literal("localhost"),
-    chainId: z.literal(31337),
+    network: z.literal(network.manifestNetwork),
+    chainId: z.literal(CHAIN_ID),
     genesisBlockHash: hash,
     deploymentId: uuid,
     ticketDeploymentId: uuid,

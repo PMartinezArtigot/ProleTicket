@@ -1,9 +1,10 @@
-import { parseAbi, parseAbiItem } from "viem";
+import { scanLogs } from "./logRanges.js";
+import { encodeFunctionData, parseAbi, parseAbiItem } from "viem";
 import type { Address, Hex } from "viem";
 import { publicClient } from "./client.js";
 import { assertSnapshot, ORGANIZER_ROLE } from "./deployments.js";
 import type { DeploymentRecord, VerifiedDeployments } from "./deployments.js";
-import { assertLocalSignerReady, LOCAL_ADMIN, roleWallet } from "./signer.js";
+import { assertLocalSignerReady, LOCAL_ADMIN, submitAdministratorCall } from "./signer.js";
 
 const roleAbi = parseAbi([
   "function hasRole(bytes32 role, address account) view returns (bool)",
@@ -29,14 +30,14 @@ export async function hasOrganizerRole(deployment: DeploymentRecord, wallet: Add
 export async function discoverOrganizerWallets(
   deployment: DeploymentRecord, verified: VerifiedDeployments,
 ): Promise<string[]> {
-  const logs = await publicClient.getLogs({
+  const logs = await scanLogs("role:"+deployment.address+":"+ORGANIZER_ROLE,BigInt(deployment.deploymentBlockNumber),verified.blockNumber,(fromBlock,toBlock,client)=>client.getLogs({
     address: deployment.address,
     event: roleGranted,
     args: { role: ORGANIZER_ROLE },
-    fromBlock: BigInt(deployment.deploymentBlockNumber),
-    toBlock: verified.blockNumber,
+    fromBlock,
+    toBlock,
     strict: true,
-  });
+  }));
   return [...new Set(logs.flatMap(log => log.args.account ? [log.args.account.toLowerCase()] : []))];
 }
 
@@ -57,7 +58,7 @@ export async function submitOrganizerRole(
   });
   if (!authorized) throw new Error("Signer no longer has the default admin role");
 
-  const { request } = await publicClient.simulateContract({
+  await publicClient.simulateContract({
     address: deployment.address,
     abi: roleAbi,
     functionName: desired ? "grantRole" : "revokeRole",
@@ -65,5 +66,5 @@ export async function submitOrganizerRole(
     account: LOCAL_ADMIN,
   });
   // Only the fixed role and verified EventManager address can be used.
-  return roleWallet.writeContract(request);
+  return submitAdministratorCall(deployment.address, encodeFunctionData({abi:roleAbi,functionName:desired ? "grantRole":"revokeRole",args:[ORGANIZER_ROLE,wallet]}));
 }

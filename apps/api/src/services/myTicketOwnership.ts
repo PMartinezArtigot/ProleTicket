@@ -1,3 +1,4 @@
+import { scanLogs } from "../blockchain/logRanges.js";
 import type { Pool, PoolClient } from "pg";
 import { parseAbiItem } from "viem";
 import type { Address, Hex } from "viem";
@@ -95,7 +96,7 @@ export function resaleProofRegistry(pool: Pool, v: VerifiedTicketRegistry) {
   let pending: Promise<Registry> | undefined;
   return () =>
     (pending ??= (async () => {
-      const r = await verifiedResaleRegistry(pool);
+      const r = await verifiedResaleRegistry(pool, v);
       proof(
         r.parent.versions.v2.blockNumber === v.versions.v2.blockNumber &&
           equalHex(r.parent.versions.v2.blockHash, v.versions.v2.blockHash),
@@ -137,14 +138,14 @@ export async function verifyOwnershipHistory(
     )
   ).rows;
   proveGeneration(identity.original, identity.expected, rows);
-  const logs = await publicClient.getLogs({
+  const logs = await scanLogs("ownership:"+identity.ticketAddress+":"+identity.tokenId,identity.issueBlock,v.versions.v2.blockNumber,(fromBlock,toBlock,client)=>client.getLogs({
     address: identity.ticketAddress,
     event: resaleEvent,
     args: { tokenId: identity.tokenId },
-    fromBlock: identity.issueBlock,
-    toBlock: v.versions.v2.blockNumber,
+    fromBlock,
+    toBlock,
     strict: true,
-  });
+  }));
   proof(logs.length === rows.length);
   if (rows.length === 0) return null;
   const markets = await registry();

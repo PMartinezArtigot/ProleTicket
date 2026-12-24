@@ -1,3 +1,5 @@
+import { network } from "./network.js";
+import { CHAIN_ID } from "./network.js";
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { getAddress, keccak256, encodeAbiParameters, parseAbi, zeroHash, zeroAddress } from 'viem';
@@ -12,11 +14,11 @@ const hash = z.string().regex(/^0x[0-9a-fA-F]{64}$/).transform(x => x.toLowerCas
 const decimal = z.string().regex(/^[1-9][0-9]{0,18}$/);
 const uuid = z.string().uuid().transform(x => x.toLowerCase());
 const entry = z.object({variant:z.enum(['ERC721','ERC1155']),contractName:z.enum(['Ticket721','Ticket1155']),managerAddress:addr,managerDeploymentTransactionHash:hash,address:addr,deploymentTransactionHash:hash,deploymentBlockNumber:decimal,deploymentBlockHash:hash,deploymentGasUsed:decimal,runtimeBytecodeHash:hash,creationBytecodeHash:hash});
-const schema = z.object({schemaVersion:z.literal(1),kind:z.literal('TicketPasses'),status:z.literal('READY'),deploymentId:uuid,eventManagerDeploymentId:uuid,chainId:z.literal(31337),network:z.literal('localhost'),genesisBlockHash:hash,administrator:addr,operationalRolesGranted:z.literal(false),deployments:z.array(entry).length(2),inFlight:z.null()});
+const schema = z.object({schemaVersion:z.literal(1),kind:z.literal('TicketPasses'),status:z.literal('READY'),deploymentId:uuid,eventManagerDeploymentId:uuid,chainId:z.literal(CHAIN_ID),network:z.literal(network.manifestNetwork),genesisBlockHash:hash,administrator:addr,operationalRolesGranted:z.literal(false),deployments:z.array(entry).length(2),inFlight:z.null()});
 export type TicketManifest = z.infer<typeof schema>;
 export type TicketEntry = TicketManifest['deployments'][number];
 export type TicketVariant = TicketEntry['variant'];
-const localAdmin = getAddress('0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266');
+const localAdmin = network.accounts.admin;
 export const interfaceId = (variant:TicketVariant):Hex => variant === 'ERC721' ? '0x80ac58cd' : '0xd9b67a26';
 const verificationAbi = parseAbi([
   'function eventManager() view returns (address)',
@@ -47,7 +49,7 @@ export function matchManager(m:TicketManifest,d:TicketEntry,versions:VerifiedVer
 }
 export interface VerifiedTicketManifest { manifest:TicketManifest; versions:VerifiedVersions; managers:RegisteredDeployment[] }
 export async function verifyTicketDeployments(versions:VerifiedVersions,rows:RegisteredDeployment[]):Promise<VerifiedTicketManifest> {
-  const path=process.env.TICKET_PASSES_MANIFEST_PATH || new URL('../../../../deployments/local/ticket-passes.json',import.meta.url);
+  const path=process.env.TICKET_PASSES_MANIFEST_PATH || new URL(`../../../../deployments/${network.mode}/ticket-passes.json`,import.meta.url);
   const manifest=parseTicketManifest(JSON.parse(await readFile(path,'utf8')));
   const blockNumber=versions.v2.blockNumber;
   for(const d of manifest.deployments) {

@@ -1,3 +1,5 @@
+import { scanLogs } from "./logRanges.js";
+import { CHAIN_ID } from "./network.js";
 import { encodeFunctionData, getAddress, parseAbi, parseAbiItem, zeroHash } from "viem";
 import type { Address, Hex } from "viem";
 import { publicClient } from "./client.js";
@@ -5,7 +7,7 @@ import { ORGANIZER_ROLE } from "./deployments.js";
 import { ensure, same } from "./deploymentsV2.js";
 import { assertVersionSnapshots } from "./deploymentRegistry.js";
 import type { RegisteredDeployment, VerifiedVersions } from "./deploymentRegistry.js";
-import { assertLocalSignerReady, LOCAL_ADMIN, roleWallet } from "./signer.js";
+import { assertLocalSignerReady, LOCAL_ADMIN, submitAdministratorCall } from "./signer.js";
 
 const roleAbi = parseAbi([
   "function hasRole(bytes32 role, address account) view returns (bool)",
@@ -28,7 +30,7 @@ export function assertRoleTransaction(tx: RoleTransaction, deployment: Registere
 function assertTarget(deployment: RegisteredDeployment, verified: VerifiedVersions): void {
   const expected = verified.identities.find(d => d.deployment_id === deployment.deployment_id && d.variant === deployment.variant);
   ensure(expected && Object.entries(expected).every(([key, value]) => String(deployment[key as keyof RegisteredDeployment]) === String(value)), "Target is not a verified current deployment");
-  ensure(deployment.chain_id === 31337 && same(deployment.administrator, LOCAL_ADMIN), "Unexpected local role target");
+  ensure(deployment.chain_id === CHAIN_ID && same(deployment.administrator, LOCAL_ADMIN), "Unexpected local role target");
 }
 export async function assertObservation(observation: RoleObservation): Promise<void> {
   const block = await publicClient.getBlock({ blockNumber: observation.blockNumber });
@@ -48,7 +50,7 @@ export async function observeOrganizerRole(deployment: RegisteredDeployment, ver
 export async function discoverVersionedOrganizerWallets(deployment: RegisteredDeployment, verified: VerifiedVersions): Promise<string[]> {
   assertTarget(deployment, verified);
   const snapshot = deployment.contract_version === 1 ? verified.v1 : verified.v2;
-  const logs = await publicClient.getLogs({ address: deployment.contract_address, event: roleGranted, args: { role: ORGANIZER_ROLE }, fromBlock: BigInt(deployment.deployment_block_number), toBlock: snapshot.blockNumber, strict: true });
+  const logs = await scanLogs("role:"+deployment.contract_address+":"+ORGANIZER_ROLE,BigInt(deployment.deployment_block_number),snapshot.blockNumber,(fromBlock,toBlock,client)=>client.getLogs({ address: deployment.contract_address, event: roleGranted, args: { role: ORGANIZER_ROLE }, fromBlock, toBlock, strict: true }));
   await assertVersionSnapshots(verified);
   return [...new Set(logs.flatMap(log => log.args.account ? [log.args.account.toLowerCase()] : []))];
 }
@@ -60,9 +62,9 @@ export async function prepareOrganizerChange(deployment: RegisteredDeployment, v
   await assertVersionSnapshots(verified);
   const authorized = await publicClient.readContract({ address: deployment.contract_address, abi: roleAbi, functionName: "hasRole", args: [zeroHash, LOCAL_ADMIN] });
   ensure(authorized, "Local signer no longer has default administrator role");
-  const { request } = await publicClient.simulateContract({ address: deployment.contract_address, abi: roleAbi, functionName: desired ? "grantRole" : "revokeRole", args: [ORGANIZER_ROLE, wallet], account: LOCAL_ADMIN });
+  await publicClient.simulateContract({ address: deployment.contract_address, abi: roleAbi, functionName: desired ? "grantRole" : "revokeRole", args: [ORGANIZER_ROLE, wallet], account: LOCAL_ADMIN });
   await assertVersionSnapshots(verified);
-  return () => roleWallet.writeContract(request);
+  return () => submitAdministratorCall(deployment.contract_address, roleTransactionData(wallet,desired));
 }
 // A successful receipt proves execution, not the current role: the worker
 // separately observes the latest state before marking the job SYNCED.

@@ -1,9 +1,10 @@
+import { CHAIN_ID, network } from "../blockchain/network.js";
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type { CookieOptions } from "express";
 
-export const SESSION_COOKIE = "pt_session";
-export const CHALLENGE_COOKIE = "pt_challenge";
+export const SESSION_COOKIE = network.testnet ? "pt_testnet_session" : "pt_session";
+export const CHALLENGE_COOKIE = network.testnet ? "pt_testnet_challenge" : "pt_challenge";
 
 export const ROLES = [
   "CUSTOMER", "ORGANIZER", "VENUE_STAFF", "ADMINISTRATOR",
@@ -60,5 +61,6 @@ export async function readSession(
        AND u.status = 'ACTIVE'`,
     [hashToken(token)],
   );
-  return result.rows[0] ?? null;
+  const user = result.rows[0];
+  return user && (!network.testnet || user.chainId === CHAIN_ID) ? user : null;
 }

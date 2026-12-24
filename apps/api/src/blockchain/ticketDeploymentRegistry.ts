@@ -1,3 +1,5 @@
+import { CHAIN_ID } from "./network.js";
+import type { SupportedChainId } from "./network.js";
 import type { Pool, PoolClient } from 'pg';
 import type { Address, Hex } from 'viem';
 import { ensure } from './deploymentsV2.js';
@@ -7,7 +9,7 @@ import type { VerifiedTicketManifest, TicketVariant } from './ticketDeployments.
 
 export interface TicketIdentity {
   deployment_id:string; manager_deployment_uuid:string; manager_contract_version:2; variant:TicketVariant;
-  chain_id:31337; manager_contract_address:Address; manager_deployment_block_hash:Hex;
+  chain_id:SupportedChainId; manager_contract_address:Address; manager_deployment_block_hash:Hex;
   contract_address:Address; genesis_block_hash:Hex; deployment_block_number:string; deployment_block_hash:Hex;
   deployment_tx_hash:Hex; runtime_bytecode_hash:Hex; creation_bytecode_hash:Hex; administrator:Address; deployment_gas_used:string;
 }

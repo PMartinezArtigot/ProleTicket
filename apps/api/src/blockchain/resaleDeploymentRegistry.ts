@@ -1,9 +1,11 @@
+import { scanLogs } from "./logRanges.js";
 import type { Pool, PoolClient } from "pg";
 import type { Address, Hex } from "viem";
 import { parseAbiItem } from "viem";
 import { publicClient } from "./client.js";
 import { ensure, same } from "./deploymentsV2.js";
 import { assertVersionSnapshots } from "./deploymentRegistry.js";
+import type { VerifiedTicketRegistry } from "./ticketDeploymentRegistry.js";
 import { verifiedTicketRegistry } from "./ticketDeploymentRegistry.js";
 import {
   RELAYER, SETTLER, relayerRole, settlerRole, marketplaceRole, roleAbi,
@@ -78,8 +80,8 @@ export function roleTargets(v: VerifiedMarkets): RoleTarget[] {
 }
 
 export async function activeMembers(address: Address, role: Hex, fromBlock: bigint, blockNumber: bigint) {
-  const grants = await publicClient.getLogs({ address, event: grantEvent, args: { role }, fromBlock,
-    toBlock: blockNumber, strict: true });
+  const grants = await scanLogs("role:"+address+":"+role,fromBlock,blockNumber,(fromBlock,toBlock,client)=>client.getLogs({ address, event: grantEvent, args: { role }, fromBlock,
+    toBlock, strict: true }));
   const candidates = new Set(grants.map(g => lower(g.args.account)));
   const live: Address[] = [];
   for (const account of candidates) {
@@ -110,22 +112,22 @@ export async function inspectPermissions(v: VerifiedMarkets) {
   return checks;
 }
 
-async function verify(pool: Pool) {
-  const evidence = await verifyResaleDeployments(await verifiedTicketRegistry(pool));
+async function verify(pool: Pool, parent?: VerifiedTicketRegistry) {
+  const evidence = await verifyResaleDeployments(parent ?? await verifiedTicketRegistry(pool));
   const permissions = await inspectPermissions(evidence);
   return { ...evidence, permissions };
 }
 
 // Operational callers require all permissions. Only the explicit setup path accepts missing grants.
-export async function inspectResaleRegistry(pool: Pool) {
-  const v = await verify(pool);
+export async function inspectResaleRegistry(pool: Pool, parent?: VerifiedTicketRegistry) {
+  const v = await verify(pool, parent);
   const markets = await readRegisteredMarkets(pool, resaleIdentities(v));
   await assertVersionSnapshots(v.parent.versions);
   return { ...v, markets };
 }
 
-export async function verifiedResaleRegistry(pool: Pool) {
-  const v = await inspectResaleRegistry(pool);
+export async function verifiedResaleRegistry(pool: Pool, parent?: VerifiedTicketRegistry) {
+  const v = await inspectResaleRegistry(pool, parent);
   ensure(v.permissions.every(p => p.granted), "Missing resale permissions. Inspect grants before enabling resale");
   return v;
 }

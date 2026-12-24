@@ -1,8 +1,11 @@
+import { getOperationalGasPrice, estimateOperationalGas } from "./gasPricing.js";
+import { sendSignedTransaction } from "./broadcast.js";
+import { CHAIN_ID, isWorkerEnvironment, requireBroadcast, network } from "./network.js";
 import type { Pool, PoolClient } from "pg";
 import { keccak256, parseAbi, TransactionReceiptNotFoundError } from "viem";
 import type { Address, Hex, TransactionSerializedLegacy } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { LOCAL_RPC_URL, publicClient } from "./client.js";
+import { assertMiningMode, publicClient } from "./client.js";
 import { assertVersionSnapshots } from "./deploymentRegistry.js";
 import { SETTLER } from "./resaleDeployments.js";
 import { verifiedResaleRegistry } from "./resaleDeploymentRegistry.js";
@@ -76,14 +79,15 @@ interface Attempt extends SignedListingEvidence {
 }
 const lower = <T extends string>(x: T) => x.toLowerCase() as T;
 export function settlementConfig(env: NodeJS.ProcessEnv = process.env) {
+  requireBroadcast();
   requireListing(
+    isWorkerEnvironment(env) &&
     env.NODE_ENV === "development" &&
       env.MOCK_PAYMENTS_ONLY === "true" &&
       env.RESALE_SETTLEMENT_RELAYER_ENABLED === "true" &&
       env.PGHOST === "127.0.0.1" &&
-      env.PGDATABASE === "proleticket" &&
-      !env.PGSERVICE &&
-      LOCAL_RPC_URL === "http://127.0.0.1:8545",
+      env.PGDATABASE === network.database &&
+      !env.PGSERVICE,
     "Explicit local development opt-in required",
   );
   const key = env.RESALE_SETTLER_PRIVATE_KEY;
@@ -94,7 +98,7 @@ export function settlementConfig(env: NodeJS.ProcessEnv = process.env) {
   const account = privateKeyToAccount(key as Hex);
   requireListing(
     equalHex(account.address, SETTLER),
-    "Only dedicated Hardhat #7 is supported",
+    network.testnet ? "Dedicated settlement relayer key/address mismatch" : "Only dedicated Hardhat #7 is supported",
   );
   return { account };
 }
@@ -189,7 +193,7 @@ async function liveProof(pool: Pool, db: PoolClient, v: Registry, j: Job) {
     j.live && j.active,
     "Captured hold expired or customer inactive",
   );
-  const p = await verifyCapturedResaleListing(pool, j.listing_uuid, j.id);
+  const p = await verifyCapturedResaleListing(pool, j.listing_uuid, j.id, v);
   requireListing(
     p &&
       p.market.id === j.marketplace_uuid &&
@@ -255,8 +259,8 @@ async function prepare(
   const call = settlementCall(e);
   const [[nonce, pending], estimate, price, balance] = await Promise.all([
     noncePair(account),
-    publicClient.estimateGas({ ...call, account: account.address }),
-    publicClient.getGasPrice(),
+    estimateOperationalGas({ ...call, account: account.address }),
+    getOperationalGasPrice(),
     publicClient.getBalance({ address: account.address }),
   ]);
   const gas = settlementGas(
@@ -266,7 +270,7 @@ async function prepare(
     BigInt(job.gas_fee_minor),
   );
   requireListing(
-    nonce === pending && balance >= gas * price,
+    nonce === pending && (!network.testnet || gas * price <= 20_000_000_000_000_000n) && balance >= gas * price,
     "Settlement nonce or funding unavailable",
   );
   await db.query("BEGIN");
@@ -295,7 +299,7 @@ async function prepare(
     await assertCheckoutHead(proof, db);
     const raw = await account.signTransaction({
       type: "legacy",
-      chainId: 31337,
+      chainId: CHAIN_ID,
       nonce,
       ...call,
       gas,
@@ -469,7 +473,7 @@ async function recover(
       );
       await assertVersionSnapshots(v.parent.versions);
       await assertCheckoutHead(proof, db);
-      const hash = await publicClient.sendRawTransaction({
+      const hash = await sendSignedTransaction({
         serializedTransaction: a.signed_transaction,
       });
       requireListing(

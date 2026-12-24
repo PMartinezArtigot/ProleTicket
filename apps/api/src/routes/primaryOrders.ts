@@ -1,3 +1,5 @@
+import { safeNetworkError } from "../blockchain/network.js";
+import { CHAIN_ID } from "../blockchain/network.js";
 import { Router } from 'express';
 import type { Request, Response, RequestHandler } from 'express';
 import type { Pool } from 'pg';
@@ -14,8 +16,8 @@ export const reservationSchema=identitySchema.extend({eventId:uuid,categoryId:uu
 const availabilityQuery=z.object({seatId:uuid.optional()}).strict();
 const listQuery=z.object({offset:z.string().regex(/^(0|[1-9][0-9]{0,5})$/).default('0').transform(Number)}).strict();
 function parse<S extends z.ZodTypeAny>(s:S,raw:unknown):z.output<S>{const r=s.safeParse(raw);if(!r.success)throw new EventError(400,'Invalid reservation request');return r.data;}
-function actor(res:Response,b?:z.infer<typeof identitySchema>){const a=res.locals.auth as AuthenticatedUser;if(a.chainId!==31337)throw new EventError(403,'Authenticate on Hardhat');if(b&&(a.userId!==b.expectedUserId||!same(a.address,b.expectedWallet)))throw new EventError(409,'Session identity changed');return a;}
-const run=(fn:(req:Request,res:Response)=>Promise<void>):RequestHandler=>async(req,res)=>{try{await fn(req,res);}catch(e){if(e instanceof EventError){res.status(e.status).json({error:e.message});return;}if(typeof e==='object'&&e!==null&&'code' in e&&String(e.code)==='23505'){res.status(409).json({error:'Reservation conflict; refresh availability'});return;}console.error('[Primary orders]',e instanceof Error?e.message:'Unknown error');res.status(503).json({error:'Reservation service unavailable; retry using the same request key'});}};
+function actor(res:Response,b?:z.infer<typeof identitySchema>){const a=res.locals.auth as AuthenticatedUser;if(a.chainId!==CHAIN_ID)throw new EventError(403,'Authenticate on the configured network');if(b&&(a.userId!==b.expectedUserId||!same(a.address,b.expectedWallet)))throw new EventError(409,'Session identity changed');return a;}
+const run=(fn:(req:Request,res:Response)=>Promise<void>):RequestHandler=>async(req,res)=>{try{await fn(req,res);}catch(e){if(e instanceof EventError){res.status(e.status).json({error:e.message});return;}if(typeof e==='object'&&e!==null&&'code' in e&&String(e.code)==='23505'){res.status(409).json({error:'Reservation conflict; refresh availability'});return;}console.error('[Primary orders]',safeNetworkError(e));res.status(503).json({error:'Reservation service unavailable; retry using the same request key'});}};
 export function createPrimaryOrdersRouter(pool:Pool){
  const router=Router();router.use((_req,res,next)=>{res.set('Cache-Control','no-store');next();});
  router.use(rateLimit({windowMs:60_000,limit:60,standardHeaders:true,legacyHeaders:false,message:{error:'Too many reservation requests'}}));

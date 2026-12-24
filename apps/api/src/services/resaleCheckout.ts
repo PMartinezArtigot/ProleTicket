@@ -1,3 +1,4 @@
+import { getOperationalGasPrice, estimateOperationalGas } from "../blockchain/gasPricing.js";
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { encodeFunctionData } from "viem";
@@ -404,13 +405,13 @@ export async function quoteResale(
     args: [r.order_hash!, r.listing_hash, a.address, BigInt(r.price_minor)],
   });
   const [gas, price] = await Promise.all([
-    publicClient.estimateGas({
+    estimateOperationalGas({
       account: SETTLER,
       to: p.market.contract_address,
       data,
       value: 0n,
     }),
-    publicClient.getGasPrice(),
+    getOperationalGasPrice(),
   ]);
   const expectedGas = settlementFee(gas, price, cfg.rate, cfg.buffer);
   return tx(pool, a, token, async (db) => {

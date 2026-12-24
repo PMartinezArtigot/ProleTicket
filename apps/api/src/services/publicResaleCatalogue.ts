@@ -1,3 +1,4 @@
+import { currentSnapshot } from "../blockchain/client.js";
 import type { Pool, PoolClient } from "pg";
 import { parseAbi, parseEventLogs, zeroHash } from "viem";
 import type { Address, Hex } from "viem";
@@ -389,8 +390,8 @@ async function verify(
     seat,
   });
 }
-async function snapshot(pool: Pool) {
-  const v = await verifiedResaleRegistry(pool),
+async function snapshot(pool: Pool, selected?: Registry) {
+  const v = selected ?? await verifiedResaleRegistry(pool),
     s = v.parent.versions.v2;
   const block = await publicClient.getBlock({ blockNumber: s.blockNumber });
   proof(equalHex(block.hash, s.blockHash));
@@ -419,11 +420,7 @@ async function finish(
   );
   const wall = await clock(pool);
   await assertVersionSnapshots(v.parent.versions);
-  const head = await publicClient.getBlock({ blockTag: "latest" });
-  proof(
-    head.number === v.parent.versions.v2.blockNumber &&
-      equalHex(head.hash, v.parent.versions.v2.blockHash),
-  );
+  await currentSnapshot(v.parent.versions.v2.blockNumber, v.parent.versions.v2.blockHash);
   return listings.filter(
     (l) => current.has(l.id) && BigInt(l.expiresAt) > wall,
   );
@@ -502,8 +499,9 @@ async function verifyPrivateListing(
   holdId?: string,
   captured = false,
   kind: "BUY" | "CANCEL" = "BUY",
+  selected?: Registry,
 ) {
-  const s = await snapshot(pool);
+  const s = await snapshot(pool, selected);
   const r = (
     await pool.query<Row>(
       holdId
@@ -549,24 +547,25 @@ export function verifyCapturedResaleListing(
   pool: Pool,
   listingId: string,
   holdId: string,
+  selected?: Registry,
 ) {
-  return verifyPrivateListing(pool, listingId, holdId, true);
+  return verifyPrivateListing(pool, listingId, holdId, true, "BUY", selected);
 }
 export function verifyCancellationListing(
   pool: Pool,
   listingId: string,
   holdId?: string,
   captured = false,
+  selected?: Registry,
 ) {
-  return verifyPrivateListing(pool, listingId, holdId, captured, "CANCEL");
+  return verifyPrivateListing(pool, listingId, holdId, captured, "CANCEL", selected);
 }
 export type CheckoutProof = NonNullable<
   Awaited<ReturnType<typeof verifyCheckoutListing>>
 >;
 // Use after the caller has acquired the listing lock and rechecked the hold.
 export async function assertCheckoutHead(p: CheckoutProof, db: PoolClient) {
-  const head = await publicClient.getBlock({ blockTag: "latest" });
-  proof(head.number === p.blockNumber && equalHex(head.hash, p.blockHash));
+  const head = await currentSnapshot(p.blockNumber, p.blockHash);
   proof(
     BigInt(p.listing.expiresAt) > (await clock(db)) &&
       BigInt(p.listing.expiresAt) > head.timestamp,

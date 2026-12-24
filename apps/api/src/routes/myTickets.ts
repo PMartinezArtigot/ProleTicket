@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../blockchain/network.js";
 import { Router } from "express";
 import type { Request, Response, RequestHandler } from "express";
 import type { Pool } from "pg";
@@ -60,7 +61,7 @@ function actor(req: Request, res: Response) {
     expectedWallet: req.get("x-expected-wallet"),
   });
   if (
-    a.chainId !== 31337 ||
+    a.chainId !== CHAIN_ID ||
     a.userId !== identity.expectedUserId ||
     !same(a.address, identity.expectedWallet)
   )

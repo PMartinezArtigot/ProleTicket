@@ -1,3 +1,5 @@
+import { currentSnapshot } from "../blockchain/client.js";
+import { CHAIN_ID } from "../blockchain/network.js";
 import type { Pool, PoolClient } from "pg";
 import { parseEventLogs, zeroHash } from "viem";
 import type { Hex, Address } from "viem";
@@ -75,7 +77,7 @@ async function recheck(db: Pool | PoolClient, a: AuthenticatedUser, token: unkno
     !current ||
     current.userId !== a.userId ||
     !same(current.address, a.address) ||
-    current.chainId !== 31337 ||
+    current.chainId !== CHAIN_ID ||
     !current.roles.includes("CUSTOMER")
   )
     throw new EventError(401, "Session changed or expired");
@@ -85,8 +87,7 @@ function proof(ok: unknown): asserts ok {
 }
 async function assertCurrent(v: VerifiedTicketRegistry) {
   await assertVersionSnapshots(v.versions);
-  const head = await publicClient.getBlock({ blockTag: "latest" });
-  proof(head.number === v.versions.v2.blockNumber && same(head.hash, v.versions.v2.blockHash));
+  const head = await currentSnapshot(v.versions.v2.blockNumber, v.versions.v2.blockHash);
   return head.timestamp;
 }
 async function verify(

@@ -1,7 +1,10 @@
+import { waitForOperationalReceipt } from "./broadcast.js";
+import { CHAIN_ID, network, assertWorkerEnvironment, assertRuntimeDatabase } from "./network.js";
+import { assertAdministratorReady, submitAdministratorCall } from "./signer.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, writeFile, rename } from "node:fs/promises";
 import type { Pool, PoolClient } from "pg";
-import { createWalletClient, getAddress, getContractAddress, http, keccak256, toHex, zeroHash } from "viem";
+import { createWalletClient, getAddress, getContractAddress, encodeFunctionData, http, keccak256, toHex, zeroHash } from "viem";
 import type { Address, Hex } from "viem";
 import { hardhat } from "viem/chains";
 import { LOCAL_RPC_URL, publicClient, verifyBlockchainConnection } from "./client.js";
@@ -50,22 +53,23 @@ async function adminNonce(lock: PoolClient, genesis: Hex) {
     publicClient.getTransactionCount({ address: ADMIN, blockTag: "latest" }),
     publicClient.getTransactionCount({ address: ADMIN, blockTag: "pending" }),
   ]);
-  ensure(chain === 31337 && same(block.hash, genesis), "Local deployment generation changed");
+  ensure(chain === CHAIN_ID && same(block.hash, genesis), "Local deployment generation changed");
   ensure(latest === pending, "Administrator has a pending transaction. Reconcile it first");
   return latest;
 }
 
 export async function withAdministrator<T>(pool: Pool, action: (lock: PoolClient) => Promise<T>) {
-  ensure(LOCAL_RPC_URL === rpc && process.env.NODE_ENV === "development" &&
-    process.env.MOCK_PAYMENTS_ONLY === "true" && process.env.PGHOST === "127.0.0.1" &&
-    process.env.PGDATABASE === "proleticket", "Local mock development environment required");
+  assertWorkerEnvironment();
+  ensure(process.env.MOCK_PAYMENTS_ONLY === "true", "Mock development environment required");
   const lock = await pool.connect();
   let disconnected = false;
   lock.on("error", () => { disconnected = true; });
   try {
     const { rows } = await lock.query("SELECT current_database() AS name, pg_try_advisory_lock(604218,2) AS locked");
-    ensure(rows[0].name === "proleticket" && rows[0].locked, "Stop the role-sync worker or other administrator process first");
+    ensure(rows[0].name === network.database && rows[0].locked, "Stop the role-sync worker or other administrator process first");
+    await assertRuntimeDatabase(lock);
     await verifyBlockchainConnection();
+    if (network.testnet) { await assertAdministratorReady(); ensure(!disconnected, "Administrator lock lost"); return await action(lock); }
     const response = await fetch(rpc, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "hardhat_getAutomine", params: [] }),
       signal: AbortSignal.timeout(5000) });
@@ -82,6 +86,7 @@ export async function withAdministrator<T>(pool: Pool, action: (lock: PoolClient
 }
 
 export async function deployMarkets(pool: Pool, lock: PoolClient, artifactHash: string, genesisHash: string) {
+  ensure(!network.testnet,"S5-01 is the only public testnet deployment path");
   const bytecode = await creationCode();
   ensure(same(keccak256(bytecode), artifactHash), "Hardhat and API artifact mismatch");
   const v = await verifiedTicketRegistry(pool);
@@ -117,7 +122,7 @@ export async function deployMarkets(pool: Pool, lock: PoolClient, artifactHash: 
     m.inFlight.transactionHash = hash;
     await persist(m);
     console.log("Submitted", t.variant, hash);
-    const r = await publicClient.waitForTransactionReceipt({ hash, timeout: 30000 });
+    const r = await waitForOperationalReceipt({ hash, timeout: network.testnet ? 60000 : 30000 });
     ensure(r.status === "success" && same(r.transactionHash, hash) && same(r.contractAddress, expected)
       && same(r.from, ADMIN) && r.to === null, "Unexpected marketplace receipt");
     const code = await publicClient.getCode({ address: expected, blockNumber: r.blockNumber });
@@ -153,11 +158,11 @@ export async function grantMarkets(pool: Pool, lock: PoolClient) {
     ensure(p && same(p.account, target.account), "Grant target changed");
     if (p.granted) continue;
     const nonce = await adminNonce(lock, current.manifest.genesisBlockHash);
-    const { request } = await publicClient.simulateContract({ address: p.address, abi: roleAbi, account: ADMIN,
+    await publicClient.simulateContract({ address: p.address, abi: roleAbi, account: ADMIN,
       functionName: "grantRole", args: [p.role, p.account] });
-    const hash = await wallet.writeContract({ ...request, account: ADMIN, nonce, chain: hardhat });
+    const hash = await submitAdministratorCall(p.address, encodeFunctionData({abi:roleAbi,functionName:"grantRole",args:[p.role,p.account]}),nonce);
     console.log(p.variant, p.label, hash);
-    const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 30000 });
+    const receipt = await waitForOperationalReceipt({ hash, timeout: network.testnet ? 60000 : 30000 });
     ensure(receipt.status === "success" && same(receipt.transactionHash, hash) &&
       same(receipt.from, ADMIN) && same(receipt.to, p.address) &&
       same((await publicClient.getBlock({ blockNumber: receipt.blockNumber })).hash, receipt.blockHash),

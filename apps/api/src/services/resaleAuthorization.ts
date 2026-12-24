@@ -1,3 +1,4 @@
+import { currentSnapshot } from "../blockchain/client.js";
 import type { Pool, PoolClient } from "pg";
 import { parseAbi, parseEventLogs } from "viem";
 import type { Address, Hex } from "viem";
@@ -78,19 +79,14 @@ async function assertActive(db: Pool | PoolClient, a: ResaleActor) {
 async function current(registry: Registry) {
   await assertVersionSnapshots(registry.parent.versions);
   const snapshot = registry.parent.versions.v2;
-  const head = await publicClient.getBlock({ blockTag: "latest" });
-  requireIntent(
-    head.number === snapshot.blockNumber &&
-      equalHex(head.hash, snapshot.blockHash),
-    "Blockchain advanced during authorization; retry",
-    503,
-  );
+  const head = await currentSnapshot(snapshot.blockNumber, snapshot.blockHash);
   return head.timestamp;
 }
 async function readOnly<T>(
   pool: Pool,
   a: ResaleActor,
   fn: (db: PoolClient, v: Registry) => Promise<T>,
+  selected?: Registry,
 ) {
   requireIntent(
     process.env.NODE_ENV === "development" &&
@@ -99,7 +95,7 @@ async function readOnly<T>(
     503,
   );
   await assertActive(pool, a);
-  const v = await verifiedResaleRegistry(pool);
+  const v = selected ?? await verifiedResaleRegistry(pool);
   const db = await pool.connect();
   let result: T;
   try {
@@ -817,6 +813,7 @@ export async function verifyCancellationAuthorization(
   pool: Pool,
   a: ResaleActor,
   raw: unknown,
+  selected?: Registry,
 ) {
   const r = parseIntent(signedCancelSchema, raw);
   return readOnly(pool, a, async (db, v) => {
@@ -865,5 +862,5 @@ export async function verifyCancellationAuthorization(
       signature,
       call: cancellationCall(c.binding, a.address, intent, signature),
     };
-  });
+  }, selected);
 }

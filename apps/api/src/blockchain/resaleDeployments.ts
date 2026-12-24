@@ -1,3 +1,5 @@
+import { network } from "./network.js";
+import { CHAIN_ID } from "./network.js";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import {
@@ -9,11 +11,11 @@ import { ensure, same } from "./deploymentsV2.js";
 import { assertVersionSnapshots } from "./deploymentRegistry.js";
 import type { VerifiedTicketRegistry } from "./ticketDeploymentRegistry.js";
 
-export const manifestPath = new URL("../../../../deployments/local/resale-marketplaces.json", import.meta.url);
-const artifactPath = new URL("../../../../packages/contracts/artifacts/contracts/ResaleMarketplace.sol/ResaleMarketplace.json", import.meta.url);
-export const ADMIN = getAddress("0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266");
-export const RELAYER = getAddress("0x976ea74026e726554db657fa54763abd0c3a0aa9");
-export const SETTLER = getAddress("0x14dc79964da2c08b23698b3d3cc7ca32193d9955");
+export const manifestPath = new URL(`../../../../deployments/${network.mode}/resale-marketplaces.json`, import.meta.url);
+const artifactPath = new URL(`../../../../packages/contracts/${network.artifactDir}/contracts/ResaleMarketplace.sol/ResaleMarketplace.json`, import.meta.url);
+export const ADMIN = network.accounts.admin;
+export const RELAYER = network.accounts.relayer;
+export const SETTLER = network.accounts.settler;
 export const marketplaceRole = keccak256(toHex("MARKETPLACE_ROLE"));
 export const relayerRole = keccak256(toHex("RELAYER_ROLE"));
 export const settlerRole = keccak256(toHex("SETTLER_ROLE"));
@@ -47,7 +49,7 @@ const recordSchema = z.object({
 }).strict();
 const schema = z.object({
   schemaVersion: z.literal(1), kind: z.literal("ResaleMarketplaces"), status: z.literal("READY"),
-  network: z.literal("localhost"), chainId: z.literal(31337), genesisBlockHash: hash,
+  network: z.literal(network.manifestNetwork), chainId: z.literal(CHAIN_ID), genesisBlockHash: hash,
   deploymentId: uuid, ticketDeploymentId: uuid, administrator: addr, creationBytecodeHash: hash,
   deployments: z.array(recordSchema).length(2), inFlight: z.null(),
 }).strict();

@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../blockchain/network.js";
 import type { Pool, PoolClient } from "pg";
 import type { AuthenticatedUser } from "../auth/session.js";
 import { publicClient } from "../blockchain/client.js";
@@ -219,7 +220,7 @@ export async function organizerEventReport(
         managerDeploymentUuid: scope.managerDeploymentUuid,
         manager: scope.manager,
         eventId: String(scope.eventId),
-        chainId: 31337,
+        chainId: CHAIN_ID,
         userId: actor.userId,
         address: actor.address,
         verifiedBlock: String(scope.blockNumber),

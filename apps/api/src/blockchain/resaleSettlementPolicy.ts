@@ -1,3 +1,5 @@
+import { CHAIN_ID, network } from "./network.js";
+import { validEffectiveGasPrice } from "./gasPricing.js";
 import {
   encodeFunctionData,
   keccak256,
@@ -79,7 +81,7 @@ export async function checkSettlementBytes(
     equalHex(a.signer, SETTLER) &&
       equalHex(keccak256(a.signed_transaction), a.transaction_hash) &&
       tx.type === "legacy" &&
-      tx.chainId === 31337 &&
+      tx.chainId === CHAIN_ID &&
       Number.isSafeInteger(tx.nonce) &&
       BigInt(tx.nonce!) === BigInt(a.nonce) &&
       equalHex(tx.to, call.to) &&
@@ -126,7 +128,7 @@ export function checkSettlementReceipt(
       tx.value === 0n &&
       BigInt(tx.nonce) === BigInt(a.nonce) &&
       tx.type === "legacy" &&
-      (tx.chainId === undefined || tx.chainId === 31337) &&
+      (tx.chainId === undefined || tx.chainId === CHAIN_ID) &&
       tx.gas === BigInt(a.gas_limit) &&
       tx.gasPrice === BigInt(a.gas_price_wei) &&
       tx.blockNumber === r.blockNumber &&
@@ -137,7 +139,7 @@ export function checkSettlementReceipt(
       r.blockNumber > e.listingBlock &&
       r.gasUsed > 0n &&
       r.gasUsed <= tx.gas &&
-      r.effectiveGasPrice === tx.gasPrice,
+      validEffectiveGasPrice(network.testnet, tx.gasPrice, r.effectiveGasPrice),
     "Settlement receipt identity or gas mismatch",
   );
   if (r.status === "reverted") {

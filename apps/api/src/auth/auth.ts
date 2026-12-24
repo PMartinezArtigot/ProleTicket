@@ -1,3 +1,4 @@
+import { CHAIN_ID, network } from "../blockchain/network.js";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { randomBytes } from "node:crypto";
@@ -45,7 +46,7 @@ export function createAuthRouter(pool: Pool) {
       address: z.string(),
       chainId: z.union([z.literal(31337), z.literal(421614)]),
     }).safeParse(req.body);
-    if (!parsed.success || !isAddress(parsed.data.address)) {
+    if (!parsed.success || !isAddress(parsed.data.address) || (network.testnet && parsed.data.chainId !== CHAIN_ID)) {
       res.status(400).json({ error: "Invalid wallet or unsupported network" });
       return;
     }
@@ -99,7 +100,7 @@ export function createAuthRouter(pool: Pool) {
       [challengeHash],
     );
     const pending = result.rows[0];
-    if (!pending) {
+    if (!pending || (network.testnet && pending.chain_id !== CHAIN_ID)) {
       res.status(401).json({ error: "Challenge expired or already used" });
       return;
     }

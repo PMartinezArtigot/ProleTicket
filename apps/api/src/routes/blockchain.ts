@@ -1,3 +1,4 @@
+import { safeNetworkError } from "../blockchain/network.js";
 
 import { Router } from "express";
 
@@ -17,7 +18,7 @@ import type {
 } from "../auth/session.js";
 
 import {
-  LOCAL_CHAIN_ID,
+  CHAIN_ID,
 } from "../blockchain/client.js";
 
 import {
@@ -54,9 +55,7 @@ export function createBlockchainRouter(
     } catch (error) {
       console.error(
         "[Blockchain health]",
-        error instanceof Error
-          ? error.message
-          : "Unknown blockchain error",
+        safeNetworkError(error),
       );
 
       res.status(503).json({
@@ -65,7 +64,7 @@ export function createBlockchainRouter(
         blockchain: {
           status: "UNAVAILABLE",
 
-          chainId: LOCAL_CHAIN_ID,
+          chainId: CHAIN_ID,
 
           error:
             "Blockchain deployment unavailable or invalid",
@@ -89,10 +88,10 @@ export function createBlockchainRouter(
       const actor =
         res.locals.auth as AuthenticatedUser;
 
-      if (actor.chainId !== LOCAL_CHAIN_ID) {
+      if (actor.chainId !== CHAIN_ID) {
         res.status(409).json({
           error:
-            "Authenticate on the local Hardhat network",
+            "Authenticate on the configured network",
         });
 
         return;
@@ -120,9 +119,7 @@ export function createBlockchainRouter(
       } catch (error) {
         console.error(
           "[Organizer authorization]",
-          error instanceof Error
-            ? error.message
-            : "Unknown blockchain error",
+          safeNetworkError(error),
         );
 
         res.status(503).json({

@@ -1,3 +1,5 @@
+import { CHAIN_ID, network } from "./network.js";
+import { validEffectiveGasPrice } from "./gasPricing.js";
 import {
   keccak256,
   parseTransaction,
@@ -80,7 +82,7 @@ export async function listingTransaction(
     equalHex(a.signer, RELAYER) &&
       equalHex(keccak256(a.signed_transaction), a.transaction_hash) &&
       tx.type === "legacy" &&
-      tx.chainId === 31337 &&
+      tx.chainId === CHAIN_ID &&
       Number.isSafeInteger(tx.nonce) &&
       BigInt(tx.nonce!) === BigInt(a.nonce) &&
       equalHex(tx.to, call.to) &&
@@ -127,7 +129,7 @@ export function checkListingReceipt(
       tx.type === "legacy" &&
       // Some local RPC versions omit chainId for legacy transactions. The exact
       // hash and EIP-155 chain ID are independently verified from durable signed bytes.
-      (tx.chainId === undefined || tx.chainId === 31337) &&
+      (tx.chainId === undefined || tx.chainId === CHAIN_ID) &&
       tx.gas === BigInt(a.gas_limit) &&
       tx.gasPrice === BigInt(a.gas_price_wei) &&
       tx.blockNumber === r.blockNumber &&
@@ -136,7 +138,7 @@ export function checkListingReceipt(
       r.blockNumber > verifiedBlock &&
       r.gasUsed > 0n &&
       r.gasUsed <= tx.gas &&
-      r.effectiveGasPrice === tx.gasPrice,
+      validEffectiveGasPrice(network.testnet, tx.gasPrice, r.effectiveGasPrice),
     "Receipt transaction identity or gas mismatch",
   );
   if (r.status === "reverted") {

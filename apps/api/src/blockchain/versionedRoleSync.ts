@@ -1,3 +1,5 @@
+import { safeNetworkError } from "./network.js";
+import { assertRuntimeDatabase, isWorkerEnvironment, requireBroadcast, network } from "./network.js";
 import "dotenv/config";
 import pg from "pg";
 import type { PoolClient } from "pg";
@@ -21,7 +23,7 @@ export function sameDecision(a: Job, b: Job | undefined): boolean {
   return !!b && a.wallet_address === b.wallet_address && a.deployment_uuid === b.deployment_uuid && a.version === b.version && a.desired_authorized === b.desired_authorized;
 }
 export function errorDetail(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).slice(0, 1000);
+  return safeNetworkError(error);
 }
 async function registry(db: PoolClient): Promise<CurrentRegistry> {
   const verified = await verifyVersions();
@@ -176,7 +178,8 @@ async function cycle(db: PoolClient, stopping: () => boolean): Promise<void> {
   }
 }
 async function main(): Promise<void> {
-  if (process.env.PGDATABASE !== "proleticket" || process.env.PGHOST !== "127.0.0.1" || process.env.ROLE_SYNC_ENABLED !== "true" || process.env.NODE_ENV !== "development" || process.env.VERSIONED_ROLE_SYNC_ENABLED !== "true") throw new Error("Versioned role sync requires explicit local development opt-in");
+  requireBroadcast();
+  if (!isWorkerEnvironment() || process.env.ROLE_SYNC_ENABLED !== "true" || process.env.VERSIONED_ROLE_SYNC_ENABLED !== "true") throw new Error("Versioned role sync requires explicit local development opt-in");
   const pool = new Pool({max:2});
   pool.on("error", error => console.error("[Versioned role sync] Idle database connection:",error.message));
   let stopping = false;
@@ -187,14 +190,15 @@ async function main(): Promise<void> {
   let discard = false;
   try {
     db = await pool.connect();
+    await assertRuntimeDatabase(db);
     // A lifetime lock (same key as legacy worker) prevents alternating workers.
     // Do not run both; the legacy worker otherwise loops waiting for this lock.
     const result = await db.query<{database:string;locked:boolean}>("SELECT current_database() AS database, pg_try_advisory_lock(604218,2) AS locked");
     locked = result.rows[0].locked;
-    if (result.rows[0].database !== "proleticket" || !locked) throw new Error("Wrong database or another role synchronization worker is active");
+    if (result.rows[0].database !== network.database || !locked) throw new Error("Wrong database or another role synchronization worker is active");
     const connectionLost = () => { stopping = true; discard = true; };
     db.on("error",connectionLost);
-    console.log("[Versioned role sync] Local deployment-specific worker started");
+    console.log("[Versioned role sync] Selected-network deployment-specific worker started");
     try {
       while (!stopping) {
         try { await cycle(db,()=>stopping); }

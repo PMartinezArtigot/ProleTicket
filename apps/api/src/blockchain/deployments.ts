@@ -1,3 +1,4 @@
+import { network } from "./network.js";
 
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -20,7 +21,7 @@ import type {
 
 import {
   publicClient,
-  LOCAL_CHAIN_ID,
+  CHAIN_ID,
   LOCAL_RPC_URL,
   verifyBlockchainConnection,
 } from "./client.js";
@@ -88,11 +89,11 @@ const manifestSchema = z.object({
 
   status: z.literal("READY"),
 
-  network: z.literal("localhost"),
+  network: z.literal(network.manifestNetwork),
 
-  chainId: z.literal(LOCAL_CHAIN_ID),
+  chainId: z.literal(CHAIN_ID),
 
-  rpcUrl: z.literal(LOCAL_RPC_URL),
+  rpcUrl: z.literal(network.manifestRPC),
 
   genesisBlockHash: hashSchema,
 
@@ -142,7 +143,7 @@ function getManifestPath(): string {
 
   return fileURLToPath(
     new URL(
-      "../../../../deployments/local/event-managers.json",
+      `../../../../deployments/${network.mode}/event-managers.json`,
       import.meta.url,
     ),
   );
@@ -225,6 +226,7 @@ export async function loadDeploymentManifest():
   );
 
   for (const deployment of manifest.deployments) {
+    if (network.testnet) ensure(sameHex(deployment.administrator, network.accounts.admin), "Unexpected testnet administrator");
     ensure(
       sameHex(
         deployment.organizerRole,

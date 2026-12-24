@@ -1,3 +1,5 @@
+import { currentSnapshot } from "../blockchain/client.js";
+import { CHAIN_ID } from "../blockchain/network.js";
 import type { Pool, PoolClient } from "pg";
 import { getAddress } from "viem";
 import type { Address, Hex } from "viem";
@@ -36,7 +38,7 @@ export function localStaffOnly() {
 }
 export function checkActor(a: Actor, role: "ORGANIZER" | "VENUE_STAFF") {
   demand(
-    a.chainId === 31337 && a.roles.includes(role),
+    a.chainId === CHAIN_ID && a.roles.includes(role),
     "Connect and sign in with the required local role",
     403,
   );
@@ -59,7 +61,7 @@ export async function loadEvent(db: DB, id: string, actor?: Actor, lock = false)
 async function currentSession(db: DB, actor: Actor, token: unknown, role: "ORGANIZER" | "VENUE_STAFF") {
   const u = await readSession(db, token);
   demand(
-    u && u.userId === actor.userId && equal(u.address, actor.address) && u.chainId === 31337,
+    u && u.userId === actor.userId && equal(u.address, actor.address) && u.chainId === CHAIN_ID,
     "Session changed; sign in again",
     401,
   );
@@ -68,11 +70,7 @@ async function currentSession(db: DB, actor: Actor, token: unknown, role: "ORGAN
 }
 export async function freshScope(scope: StaffScope) {
   await assertVersionSnapshots(scope.registry.parent.versions);
-  const latest = await publicClient.getBlock({ blockTag: "latest" });
-  demand(
-    latest.number === scope.blockNumber && equal(latest.hash, scope.blockHash),
-    "Blockchain advanced during verification; refresh and retry",
-  );
+  await currentSnapshot(scope.blockNumber, scope.blockHash);
 }
 async function scoped<T>(
   pool: Pool,
@@ -148,7 +146,7 @@ const identity = (scope: StaffScope) => ({
   managerDeploymentUuid: scope.managerDeploymentUuid,
   eventId: String(scope.eventId),
   manager: scope.manager,
-  chainId: 31337,
+  chainId: CHAIN_ID,
   title: scope.row.title,
   status: ["DRAFT", "PUBLISHED", "CANCELLED", "COMPLETED"][scope.status],
   admissionOpen: scope.admissionOpen,

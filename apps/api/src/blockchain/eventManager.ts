@@ -8,7 +8,7 @@ import type { Address } from "viem";
 
 import {
   publicClient,
-  LOCAL_CHAIN_ID,
+  CHAIN_ID,
 } from "./client.js";
 
 import {
@@ -302,7 +302,7 @@ export async function getOrganizerAuthorization(
   return {
     address: wallet,
 
-    chainId: LOCAL_CHAIN_ID,
+    chainId: CHAIN_ID,
 
     blockNumber:
       verified.blockNumber.toString(),
@@ -390,7 +390,7 @@ export async function readEventPolicy(
   return {
     variant,
 
-    chainId: LOCAL_CHAIN_ID,
+    chainId: CHAIN_ID,
 
     contractAddress: deployment.address,
 

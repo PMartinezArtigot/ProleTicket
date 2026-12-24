@@ -20,7 +20,13 @@
     "resale-deployments:grant": "tsx src/blockchain/syncResaleDeployments.ts --grant",
     "resale-deployments:check": "tsx src/blockchain/syncResaleDeployments.ts --check",
     "resale-listing-relayer": "node --import tsx src/blockchain/resaleListingWorker.ts",
-    "resale-settlement-relayer": "node --import tsx src/blockchain/resaleSettlementWorker.ts"
+    "resale-settlement-relayer": "node --import tsx src/blockchain/resaleSettlementWorker.ts",
+    "testnet:bootstrap": "tsx src/blockchain/bootstrapTestnetRoles.ts",
+    "admission-deployments:sync": "tsx src/blockchain/syncAdmissionDeployments.ts --sync",
+    "admission-deployments:inspect": "tsx src/blockchain/syncAdmissionDeployments.ts --inspect",
+    "admission-deployments:check": "tsx src/blockchain/syncAdmissionDeployments.ts --check",
+    "admission-deployments:grant": "tsx src/blockchain/syncAdmissionDeployments.ts --grant",
+    "test:network": "node --import tsx --test tests/networkProfiles.test.ts"
   },
   "keywords": [],
   "author": "",

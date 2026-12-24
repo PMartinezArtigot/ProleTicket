@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "./network.js";
 import { decodeFunctionData, keccak256, parseAbi, parseEventLogs } from "viem";
 import type { Address, Hex, Transaction, TransactionReceipt, Log } from "viem";
 import { z } from "zod";
@@ -84,7 +85,7 @@ export function checkAdmissionReceipt(
       equal(tx.to, e.binding.controller) &&
       equal(r.to, e.binding.controller) &&
       tx.value === 0n &&
-      (tx.chainId === undefined || tx.chainId === 31337) &&
+      (tx.chainId === undefined || tx.chainId === CHAIN_ID) &&
       tx.blockNumber === r.blockNumber &&
       equal(tx.blockHash, r.blockHash) &&
       equal(canonicalHash, r.blockHash) &&

@@ -1,10 +1,11 @@
+import { safeNetworkError } from "../blockchain/network.js";
 import { Router } from "express";
 import type { Pool } from "pg";
 import { getAddress, zeroHash } from "viem";
 import type { Hex } from "viem";
 import { requireSession, requireRole } from "../middleware/authorize.js";
 import type { AuthenticatedUser } from "../auth/session.js";
-import { publicClient, LOCAL_CHAIN_ID } from "../blockchain/client.js";
+import { publicClient, CHAIN_ID } from "../blockchain/client.js";
 import { ORGANIZER_ROLE } from "../blockchain/deployments.js";
 import type { Variant } from "../blockchain/deployments.js";
 import { roleReadAbi } from "../blockchain/deploymentsV2.js";
@@ -14,7 +15,7 @@ import rateLimit from "express-rate-limit";
 
 function variantOf(raw: unknown): Variant | null { return raw === "ERC721" || raw === "ERC1155" ? raw : null; }
 function unavailable(res: import("express").Response, error: unknown) {
-  console.error("[Versioned blockchain]", error instanceof Error ? error.message : "Unknown error");
+  console.error("[Versioned blockchain]", safeNetworkError(error));
   res.status(503).json({status:"UNAVAILABLE",error:"Versioned deployment or registry unavailable"});
 }
 export function createVersionedBlockchainRouter(pool: Pool) {
@@ -36,12 +37,12 @@ export function createVersionedBlockchainRouter(pool: Pool) {
         return {registryId:d.id,deploymentId:d.deployment_id,contractVersion:d.contract_version,variant:d.variant,address:d.contract_address,eventCount:count.toString(),administratorAuthorized,blockNumber:blockNumber.toString(),blockHash,deploymentVerified:true};
       }));
       await assertVersionSnapshots(verified);
-      res.json({status:"READY",chainId:LOCAL_CHAIN_ID,deployments});
+      res.json({status:"READY",chainId:CHAIN_ID,deployments});
     } catch (e) { unavailable(res,e); }
   });
   router.get("/organizer",requireSession(pool),requireRole("ORGANIZER"),async (_req,res) => {
     const actor = res.locals.auth as AuthenticatedUser;
-    if (actor.chainId !== LOCAL_CHAIN_ID) { res.status(409).json({error:"Authenticate on the local Hardhat network"}); return; }
+    if (actor.chainId !== CHAIN_ID) { res.status(409).json({error:"Authenticate on the configured network"}); return; }
     try {
       const v = await verifiedRegistry(pool);
       const address = getAddress(actor.address);
@@ -51,13 +52,13 @@ export function createVersionedBlockchainRouter(pool: Pool) {
         return {registryId:d.id,contractVersion:d.contract_version,variant:d.variant,contractAddress:d.contract_address,authorized,blockNumber:blockNumber.toString()};
       }));
       await assertVersionSnapshots(v);
-      res.json({userId:actor.userId,address,chainId:LOCAL_CHAIN_ID,applicationOrganizer:true,permissions});
+      res.json({userId:actor.userId,address,chainId:CHAIN_ID,applicationOrganizer:true,permissions});
     } catch (e) { unavailable(res,e); }
   });
   // These are diagnostic reads of public on-chain information, not event metadata or purchase endpoints.
   router.use("/v2",requireSession(pool),requireRole("ORGANIZER"),(_req,res,next) => {
     const actor = res.locals.auth as AuthenticatedUser;
-    if (actor.chainId!==LOCAL_CHAIN_ID) { res.status(409).json({error:"Authenticate on the local Hardhat network"}); return; }
+    if (actor.chainId!==CHAIN_ID) { res.status(409).json({error:"Authenticate on the configured network"}); return; }
     next();
   });
   router.get("/v2/:variant/events/:eventId",async (req,res) => {

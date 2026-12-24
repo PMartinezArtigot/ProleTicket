@@ -1,3 +1,4 @@
+import { scanLogs } from "../blockchain/logRanges.js";
 import type { Pool, PoolClient } from "pg";
 import { getAddress, getAbiItem, keccak256, TransactionReceiptNotFoundError } from "viem";
 import type { Address, Hex } from "viem";
@@ -168,14 +169,14 @@ export async function discoverAdmissionHash(e: EntryIntent, head: bigint) {
     "Recovery range is too large; provide the original transaction hash",
   );
   const c = e.credential;
-  const logs = await publicClient.getLogs({
+  const logs = await scanLogs("admission:"+e.binding.controller+":"+c.eventId+":"+c.tokenId+":"+c.scanner,e.preparedBlock + 1n,head,(fromBlock,toBlock,client)=>client.getLogs({
     address: e.binding.controller,
     event: getAbiItem({ abi: admissionEvents, name: "AdmissionAccepted" }),
     args: { eventId: c.eventId, tokenId: c.tokenId, scanner: c.scanner },
-    fromBlock: e.preparedBlock + 1n,
-    toBlock: head,
+    fromBlock,
+    toBlock,
     strict: true,
-  });
+  }));
   const matches = logs.filter(
     (l) =>
       equal(l.args.credentialDigest, e.digest) &&

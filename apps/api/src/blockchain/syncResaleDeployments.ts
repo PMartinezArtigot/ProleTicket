@@ -1,3 +1,5 @@
+import { safeNetworkError } from "./network.js";
+import { assertWorkerEnvironment, assertRuntimeDatabase, network } from "./network.js";
 import "dotenv/config";
 import pg from "pg";
 import { LOCAL_RPC_URL } from "./client.js";
@@ -11,11 +13,11 @@ async function main() {
   ensure((args.length === 1 && ["--sync", "--check", "--grant"].includes(mode)) ||
     (args.length === 3 && mode === "--deploy" && args.slice(1).every(s => /^0x[0-9a-f]{64}$/.test(s))),
     "Use --sync, --check, --grant or the Hardhat deployment script");
-  ensure(process.env.NODE_ENV === "development" && process.env.PGHOST === "127.0.0.1" &&
-    process.env.PGDATABASE === "proleticket" && LOCAL_RPC_URL === "http://127.0.0.1:8545",
-    "Expected the local ProleTicket development environment");
+  assertWorkerEnvironment();
+  ensure(!network.testnet || mode !== "--deploy", "Use S5-01 deployment tooling for testnet");
   const pool = new pg.Pool({ max: 3, connectionTimeoutMillis: 5000 });
   try {
+    await assertRuntimeDatabase(pool);
     if (mode === "--deploy") {
       await withAdministrator(pool, lock => deployMarkets(pool, lock, args[1], args[2]));
       return;
@@ -32,7 +34,7 @@ async function main() {
   } finally { await pool.end(); }
 }
 main().catch((e: unknown) => {
-  const message = e instanceof Error ? e.message.split("\n")[0].slice(0, 240) : "Unknown failure";
+  const message = safeNetworkError(e);
   console.error("[Resale deployment]", message);
   if (process.argv[2] === "--deploy") console.error("Inspect resale-marketplaces.json and any in-flight nonce before retrying.");
   process.exitCode = 1;

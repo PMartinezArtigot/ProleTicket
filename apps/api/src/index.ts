@@ -1,3 +1,4 @@
+import { network, assertRuntimeDatabase } from "./blockchain/network.js";
 
 import "dotenv/config";
 
@@ -75,6 +76,8 @@ app.get("/api/health", async (_req, res) => {
       api: "online",
       database: "connected",
       environment: "development",
+      network: network.mode,
+      chainId: network.chainId,
     });
   } catch {
     res.status(503).json({
@@ -178,6 +181,7 @@ app.use(
 // Start the HTTP server
 // ------------------------------------------------------------
 
+await assertRuntimeDatabase(pool).catch(() => { console.error("API startup refused: check selected network/database and migration"); process.exit(1); });
 app.listen(port, "127.0.0.1", () => {
   console.log(
     `ProleTicket API running on http://localhost:${port}`,

@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../blockchain/network.js";
 import type { Pool } from "pg";
 import { getAddress } from "viem";
 import type { AuthenticatedUser } from "../auth/session.js";
@@ -90,7 +91,7 @@ export async function listStaffAdmissionEvents(
     fresh &&
       fresh.userId === actor.userId &&
       equal(fresh.address, actor.address) &&
-      fresh.chainId === 31337 &&
+      fresh.chainId === CHAIN_ID &&
       fresh.roles.includes("VENUE_STAFF"),
     "Session changed; sign in again",
     401,

@@ -1,3 +1,4 @@
+import { currentSnapshot } from "../blockchain/client.js";
 import type { PoolClient } from 'pg';
 import { zeroHash } from 'viem';
 import type { Hex } from 'viem';
@@ -19,8 +20,7 @@ export function remaining(capacity:bigint,issued:bigint,reserved:bigint):bigint 
 export function minimum(a:bigint,b:bigint){return a<b?a:b;}
 export async function assertCurrent(v:VerifiedTicketRegistry){
  await assertVersionSnapshots(v.versions);
- const head=await publicClient.getBlock({blockTag:'latest'});
- if(head.number!==v.versions.v2.blockNumber||!same(head.hash,v.versions.v2.blockHash)) throw new EventError(503,'Blockchain advanced during inventory verification; retry');
+ const head=await currentSnapshot(v.versions.v2.blockNumber,v.versions.v2.blockHash);
  return head.timestamp;
 }
 export async function lockEvent(db:PoolClient,id:string){

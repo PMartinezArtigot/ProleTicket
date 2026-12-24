@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../blockchain/network.js";
 import type { Pool, PoolClient } from "pg";
 import type { Address, Hex } from "viem";
 import { getAddress, keccak256 } from "viem";
@@ -77,7 +78,7 @@ function controllerFor(scope: StaffScope) {
 async function session(db: PoolClient, actor: AuthenticatedUser, token: unknown, role: Role) {
   const u = await readSession(db, token);
   demand(
-    u && u.userId === actor.userId && equal(u.address, actor.address) && u.chainId === 31337,
+    u && u.userId === actor.userId && equal(u.address, actor.address) && u.chainId === CHAIN_ID,
     "Session changed; sign in again",
     401,
   );
@@ -137,7 +138,7 @@ async function scoped<T>(
 ) {
   localStaffOnly();
   demand(
-    actor.chainId === 31337 && actor.roles.includes(role),
+    actor.chainId === CHAIN_ID && actor.roles.includes(role),
     "Connect and sign in with the required local role",
     403,
   );
@@ -321,7 +322,7 @@ async function withChallenge<T>(
 ) {
   localStaffOnly();
   demand(
-    actor.chainId === 31337 && actor.roles.includes(role),
+    actor.chainId === CHAIN_ID && actor.roles.includes(role),
     "Connect and sign in with the required local role",
     403,
   );

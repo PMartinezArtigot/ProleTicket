@@ -1,48 +1,51 @@
-import { createWalletClient, getAddress, http } from "viem";
-import { hardhat } from "viem/chains";
-import { publicClient, LOCAL_RPC_URL, verifyBlockchainConnection } from "./client.js";
+import { getOperationalGasPrice, estimateOperationalGas } from "./gasPricing.js";
+import { sendSignedTransaction, assertBroadcastNonce } from "./broadcast.js";
+import { createWalletClient, http } from "viem";
+import type { Address, Chain, Hex, TransactionSerializedLegacy } from "viem";
+import { publicClient, assertMiningMode } from "./client.js";
+import { CHAIN_ID, network, assertWorkerEnvironment, requireBroadcast, signerAccount } from "./network.js";
 
-// Publicly known Hardhat development account. Never use on a public network.
-export const LOCAL_ADMIN = getAddress("0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266");
-
-export const roleWallet = createWalletClient({
-  account: LOCAL_ADMIN,
-  chain: hardhat,
-  transport: http(LOCAL_RPC_URL, { timeout: 5000, retryCount: 0 }),
+export const LOCAL_ADMIN = network.accounts.admin; // compatibility name, selected administrator
+const wallet = createWalletClient({
+  chain: network.chain as Chain,
+  transport: http(network.rpc, { timeout: network.testnet ? 15000 : 5000, retryCount: 0 }),
 });
-
-export async function assertLocalSignerReady(): Promise<void> {
-  if (process.env.ROLE_SYNC_ENABLED !== "true") {
-    throw new Error("Role synchronization is not enabled");
+export async function assertAdministratorReady() {
+  assertWorkerEnvironment();
+  requireBroadcast();
+  await assertMiningMode();
+  if (network.testnet) signerAccount("admin", process.env.PT_ADMIN_PRIVATE_KEY, "PT_ADMIN_PRIVATE_KEY");
+  else {
+    const accounts = await wallet.getAddresses();
+    if (!accounts.some(a => a.toLowerCase() === LOCAL_ADMIN.toLowerCase())) throw new Error("Expected local administrator account unavailable");
   }
-  if (process.env.NODE_ENV !== "development" ||
-      LOCAL_RPC_URL !== "http://127.0.0.1:8545") {
-    throw new Error("Role synchronization is restricted to local development");
-  }
-  await verifyBlockchainConnection();
-
-  const accounts = await roleWallet.getAddresses();
-  if (!accounts.some(a => a.toLowerCase() === LOCAL_ADMIN.toLowerCase())) {
-    throw new Error("Expected local administrator account unavailable");
-  }
-
-  // This prototype relies on immediate local mining and a single writer.
-  const response = await fetch(LOCAL_RPC_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "hardhat_getAutomine", params: [] }),
-    signal: AbortSignal.timeout(5000),
-  });
-  const body: unknown = await response.json();
-  if (!response.ok || !body || typeof body !== "object" ||
-      !("result" in body) || body.result !== true) {
-    throw new Error("Hardhat automining must be enabled");
-  }
+  if (network.testnet) return assertBroadcastNonce(LOCAL_ADMIN);
   const [latest, pending] = await Promise.all([
     publicClient.getTransactionCount({ address: LOCAL_ADMIN, blockTag: "latest" }),
     publicClient.getTransactionCount({ address: LOCAL_ADMIN, blockTag: "pending" }),
   ]);
-  if (latest !== pending) {
-    throw new Error("Administrator has an unresolved pending transaction");
-  }
+  if (latest !== pending) throw new Error("Administrator has an unresolved pending transaction");
+  return latest;
+}
+export async function assertLocalSignerReady() {
+  if (process.env.ROLE_SYNC_ENABLED !== "true") throw new Error("Role synchronization is not enabled");
+  await assertAdministratorReady();
+}
+// Only callers that verify the deployment and simulate a fixed role grant/revoke
+// may invoke this operation. Testnet never calls eth_sendTransaction.
+export async function submitAdministratorCall(to: Address, data: Hex, expectedNonce?: number) {
+  const nonce = await assertAdministratorReady();
+  if (expectedNonce !== undefined && expectedNonce !== nonce) throw new Error("Administrator nonce changed");
+  if (!network.testnet) return wallet.sendTransaction({ account: LOCAL_ADMIN, to, data, value: 0n, nonce });
+  const account = signerAccount("admin", process.env.PT_ADMIN_PRIVATE_KEY, "PT_ADMIN_PRIVATE_KEY");
+  const [estimate, gasPrice, balance] = await Promise.all([
+    estimateOperationalGas({ account: account.address, to, data, value: 0n }),
+    getOperationalGasPrice(), publicClient.getBalance({ address: account.address }),
+  ]);
+  const gas = (estimate * 120n + 99n) / 100n;
+  // Fixed small per-transaction test ETH ceiling; no unbounded fee authorization.
+  if (gas <= 0n || gas > 3_000_000n || gasPrice <= 0n || gas * gasPrice > 20_000_000_000_000_000n || balance < gas * gasPrice)
+    throw new Error("Administrator testnet gas exceeds safety budget");
+  const raw = await account.signTransaction({ type: "legacy", chainId: CHAIN_ID, nonce, to, data, value: 0n, gas, gasPrice });
+  return sendSignedTransaction({ serializedTransaction: raw as TransactionSerializedLegacy });
 }

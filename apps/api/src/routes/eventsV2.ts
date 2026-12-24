@@ -1,3 +1,4 @@
+import { safeNetworkError } from "../blockchain/network.js";
 import { Router } from 'express';
 import type { Request, Response, RequestHandler, ErrorRequestHandler } from 'express';
 import type { Pool, PoolClient } from 'pg';
@@ -7,7 +8,7 @@ import type { Hex } from 'viem';
 import { requireSession, requireRole, requireTrustedOrigin } from '../middleware/authorize.js';
 import { readSession, SESSION_COOKIE } from '../auth/session.js';
 import type { AuthenticatedUser } from '../auth/session.js';
-import { publicClient, LOCAL_CHAIN_ID } from '../blockchain/client.js';
+import { publicClient, CHAIN_ID } from '../blockchain/client.js';
 import { VARIANTS } from '../blockchain/deployments.js';
 import { verifiedRegistry, assertVersionSnapshots } from '../blockchain/deploymentRegistry.js';
 import { EventError, demand, configV2Schema, createDataV2, deploymentFor, assertOrganizerV2, eventPolicy, categoryPolicy, canonical, operationData, verifyV2Transaction, same } from '../blockchain/eventTransactionsV2.js';
@@ -25,7 +26,7 @@ function parse<S extends z.ZodTypeAny>(s: S, raw: unknown): z.output<S> { const 
 function actor(res: Response, b?: {
     expectedUserId: string;
     expectedWallet: string;
-}) { const a = res.locals.auth as AuthenticatedUser; demand(a.chainId === LOCAL_CHAIN_ID, 'Authenticate on Hardhat'); if (b)
+}) { const a = res.locals.auth as AuthenticatedUser; demand(a.chainId === CHAIN_ID, 'Authenticate on the configured network'); if (b)
     demand(a.userId === b.expectedUserId && same(a.address, b.expectedWallet), 'Session identity changed'); return a; }
 async function owned(db: DB, a: AuthenticatedUser, id: string, lock = false) { const e = (await db.query<EventV2>(`SELECT * FROM events WHERE contract_version=2 AND id=$1 AND organizer_user_id=$2 AND organizer_wallet=$3${lock ? ' FOR UPDATE' : ''}`, [id, a.userId, a.address.toLowerCase()])).rows[0]; if (!e)
     throw new EventError(404, 'Event not found'); return e; }
@@ -34,7 +35,7 @@ async function write<T>(pool: Pool, req: Request, a: AuthenticatedUser, fn: (c: 
     await c.query('SELECT pg_advisory_xact_lock(604218,1)');
     await c.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [a.userId]);
     const u = await readSession(c, req.cookies?.[SESSION_COOKIE]);
-    if (!u || u.userId !== a.userId || !same(u.address, a.address) || u.chainId !== LOCAL_CHAIN_ID)
+    if (!u || u.userId !== a.userId || !same(u.address, a.address) || u.chainId !== CHAIN_ID)
         throw new EventError(401, 'Session no longer available');
     if (!u.roles.includes('ORGANIZER'))
         throw new EventError(403, 'Organizer role no longer assigned');
@@ -61,7 +62,7 @@ catch (e) {
         res.status(409).json({ error: 'Configuration, identity or transaction conflict; refresh and inspect existing records' });
         return;
     }
-    console.error('[Events v2]', e instanceof Error ? e.message : 'Unknown error');
+    console.error('[Events v2]', safeNetworkError(e));
     res.status(503).json({ error: 'Event service unavailable; preserve any submitted hash and retry verification' });
 } };
 async function operation(db: DB, e: EventV2, b: Action): Promise<Operation> {
@@ -170,7 +171,7 @@ export function createEventsV2Router(pool: Pool) {
     router.post('/:id/categories', route(async (req, res) => { const b = parse(categorySchema, req.body), a = actor(res, b), id = parse(uuid, req.params.id), e = await owned(pool, a, id), v = await verifiedRegistry(pool); await assertOrganizerV2(v, deploymentFor(e, v), getAddress(a.address)); await draft(e, v); await assertVersionSnapshots(v); const category = await write(pool, req, a, async (c) => { const current = await owned(c, a, id, true); demand(current.configuration_revision === e.configuration_revision && !current.publication_tx_hash, 'Configuration changed; refresh'); return insertCategory(c, current, b); }); res.status(201).json({ category }); }));
     router.post('/:id/categories/:categoryId/batches', route(async (req, res) => { const b = parse(batchSchema, req.body), a = actor(res, b), id = parse(uuid, req.params.id), cid = parse(uuid, req.params.categoryId), e = await owned(pool, a, id), cat = await getCategory(pool, id, cid); if (!cat)
         throw new EventError(404, 'Category not found'); const v = await verifiedRegistry(pool); await assertOrganizerV2(v, deploymentFor(e, v), getAddress(a.address)); await draft(e, v); await categoryPolicy(e, cat, v); await assertVersionSnapshots(v); const batch = await write(pool, req, a, async (c) => { const current = await owned(c, a, id, true); demand(current.configuration_revision === e.configuration_revision && !current.publication_tx_hash, 'Configuration changed; refresh'); return insertBatch(c, current, cat, b); }); res.status(201).json({ batch }); }));
-    router.post('/:id/prepare', route(async (req, res) => { const b = parse(actionSchema, req.body), a = actor(res, b), id = parse(uuid, req.params.id), e = await owned(pool, a, id), op = await operation(pool, e, b), v = await verifiedRegistry(pool); const data = await checkPrepare(pool, op, v); const current = await owned(pool, a, id); demand(current.configuration_revision === e.configuration_revision && current.creation_tx_hash === e.creation_tx_hash && current.publication_tx_hash === e.publication_tx_hash, 'Configuration changed; refresh'); res.json({ eventId: id, targetId: b.targetId, kind: b.kind, chainId: LOCAL_CHAIN_ID, account: getAddress(a.address), to: getAddress(e.contract_address), data, value: '0' }); }));
+    router.post('/:id/prepare', route(async (req, res) => { const b = parse(actionSchema, req.body), a = actor(res, b), id = parse(uuid, req.params.id), e = await owned(pool, a, id), op = await operation(pool, e, b), v = await verifiedRegistry(pool); const data = await checkPrepare(pool, op, v); const current = await owned(pool, a, id); demand(current.configuration_revision === e.configuration_revision && current.creation_tx_hash === e.creation_tx_hash && current.publication_tx_hash === e.publication_tx_hash, 'Configuration changed; refresh'); res.json({ eventId: id, targetId: b.targetId, kind: b.kind, chainId: CHAIN_ID, account: getAddress(a.address), to: getAddress(e.contract_address), data, value: '0' }); }));
     router.post('/:id/confirm', route(async (req, res) => {
         const b = parse(confirmSchema, req.body), a = actor(res, b), id = parse(uuid, req.params.id), hash = b.txHash.toLowerCase() as Hex;
         const op = await write(pool, req, a, async (c) => { const e = await owned(c, a, id, true), op = await operation(c, e, b); const existing = confirmed(op); demand(!existing || same(existing, hash), 'Different transaction already confirmed'); operationData(op); await saveCandidate(c, op, hash); return op; });
@@ -189,7 +190,7 @@ export function createEventsV2Router(pool: Pool) {
     const onError: ErrorRequestHandler = (err, _req, res, next) => { if (res.headersSent) {
         next(err);
         return;
-    } console.error('[Events v2 middleware]', err instanceof Error ? err.message : 'Unknown error'); res.status(503).json({ error: 'Event service unavailable' }); };
+    } console.error('[Events v2 middleware]', safeNetworkError(err)); res.status(503).json({ error: 'Event service unavailable' }); };
     router.use(onError);
     return router;
 }

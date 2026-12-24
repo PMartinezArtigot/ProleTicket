@@ -1,3 +1,4 @@
+import { network, assertRuntimeDatabase } from "./network.js";
 import "dotenv/config";
 import pg from "pg";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -35,6 +36,7 @@ async function main() {
     let locked = false;
     db.on("error", lost);
     try {
+      await assertRuntimeDatabase(db);
       const r = await db.query<{
         locked: boolean;
         database: string;
@@ -45,13 +47,13 @@ async function main() {
       locked = r.rows[0].locked;
       requireListing(
         locked &&
-          r.rows[0].database === "proleticket" &&
+          r.rows[0].database === network.database &&
           r.rows[0].host === "127.0.0.1",
         "Relayer lock busy or wrong database",
       );
       await assertListingNetwork();
       await verifiedResaleRegistry(pool);
-      console.log("[Resale listing] Local dedicated relayer started");
+      console.log("[Resale listing] Selected-network dedicated relayer started");
       while (!stopping) {
         try {
           await listingCycle(pool, db, config);

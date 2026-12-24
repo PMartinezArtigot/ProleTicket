@@ -1,3 +1,4 @@
+import { currentSnapshot } from "../blockchain/client.js";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import { readSession } from "../auth/session.js";
@@ -288,12 +289,7 @@ export async function submitSellerListing(pool: Pool, a: ResaleActor, token: unk
     503,
   );
   // No RPC calls while holding SQL write locks. The registration worker must verify again.
-  const head = await publicClient.getBlock({ blockTag: "latest" });
-  requireIntent(
-    head.number?.toString() === proof.verifiedBlock && equalHex(head.hash, proof.verifiedBlockHash),
-    "Blockchain advanced during authorization; retry the same request",
-    503,
-  );
+  await currentSnapshot(BigInt(proof.verifiedBlock), proof.verifiedBlockHash);
   try {
     return await transact(pool, a, token, async (db) => {
       // Serialize reuse of the same seller/request UUID, even across linked wallets.

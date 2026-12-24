@@ -1,3 +1,5 @@
+import { scanLogs } from "./logRanges.js";
+import { CHAIN_ID } from "./network.js";
 import type { Pool } from "pg";
 import { encodeFunctionData, getAddress, parseAbi, parseAbiItem, parseEventLogs } from "viem";
 import type { Address, Hex } from "viem";
@@ -60,7 +62,7 @@ const createAbi = parseAbi([
 export async function verifyStaffScope(pool: Pool, row: EventRow): Promise<StaffScope> {
   demand(
     row.contract_version === 2 &&
-      row.chain_id === 31337 &&
+      row.chain_id === CHAIN_ID &&
       row.event_id !== null &&
       row.creation_tx_hash &&
       row.creation_block_number &&
@@ -179,14 +181,14 @@ export async function verifyStaffScope(pool: Pool, row: EventRow): Promise<Staff
   };
 }
 export async function scannerLogs(scope: StaffScope, scanner?: Address) {
-  const logs = await publicClient.getLogs({
+  const logs = await scanLogs("scanner:"+scope.manager+":"+scope.eventId+":"+(scanner??"*"),scope.creationBlock,scope.blockNumber,(fromBlock,toBlock,client)=>client.getLogs({
     address: scope.manager,
     event: scannerEvent,
     args: { eventId: scope.eventId, ...(scanner ? { scanner } : {}) },
-    fromBlock: scope.creationBlock,
-    toBlock: scope.blockNumber,
+    fromBlock,
+    toBlock,
     strict: true,
-  });
+  }));
   const entries: PermissionLog[] = logs.map((l) => {
     demand(
       l.blockNumber !== null &&

@@ -1,3 +1,6 @@
+import { getOperationalGasPrice, estimateOperationalGas } from "../blockchain/gasPricing.js";
+import { network } from "../blockchain/network.js";
+import { CHAIN_ID } from "../blockchain/network.js";
 import type { Pool,PoolClient } from 'pg';
 import type { Address,Hex } from 'viem';
 import { getAddress,keccak256,toHex,parseAbi } from 'viem';
@@ -13,9 +16,9 @@ interface Order {id:string;customer_wallet:Address;order_hash:Hex;event_uuid:str
 interface Quote {id:string;order_uuid:string;face_value_minor:string;gas_units:string;gas_price_wei:string;eth_eur_minor:string;buffer_bps:number;admin_minor:string;gas_fee_minor:string;management_fee_minor:string;total_minor:string;estimation_mode:'BUDGET'|'LIVE';block_number:string;block_hash:Hex;created_at:Date;expires_at:Date}
 const roleAbi=parseAbi(['function hasRole(bytes32,address) view returns (bool)']);
 const projection="*, CASE WHEN status='RESERVED' AND expires_at<=clock_timestamp() THEN 'EXPIRED' ELSE status END AS effective_status";
-export function assertMockEnabled(){if(process.env.NODE_ENV!=='development'||process.env.MOCK_PAYMENTS_ONLY!=='true'||(process.env.LOCAL_RPC_URL??'http://127.0.0.1:8545')!=='http://127.0.0.1:8545')throw new EventError(503,'Mock checkout requires local development and MOCK_PAYMENTS_ONLY=true');}
+export function assertMockEnabled(){if(process.env.NODE_ENV!=='development'||process.env.MOCK_PAYMENTS_ONLY!=='true'||(!network.testnet&&(process.env.LOCAL_RPC_URL??'http://127.0.0.1:8545')!=='http://127.0.0.1:8545'))throw new EventError(503,'Mock checkout requires local development and MOCK_PAYMENTS_ONLY=true');}
 async function owned(db:Pool|PoolClient,a:AuthenticatedUser,id:string,lock=false){const o=(await db.query<Order>(`SELECT ${projection} FROM primary_orders WHERE id=$1 AND customer_user_id=$2 AND customer_wallet=$3${lock?' FOR UPDATE':''}`,[id,a.userId,a.address.toLowerCase()])).rows[0];if(!o)throw new EventError(404,'Order not found');return o;}
-async function recheck(db:Pool|PoolClient,a:AuthenticatedUser,token:unknown){const u=await readSession(db,token);if(!u||u.userId!==a.userId||!same(u.address,a.address)||u.chainId!==31337)throw new EventError(401,'Session changed or expired');if(!u.roles.includes('CUSTOMER'))throw new EventError(403,'Customer role required');}
+async function recheck(db:Pool|PoolClient,a:AuthenticatedUser,token:unknown){const u=await readSession(db,token);if(!u||u.userId!==a.userId||!same(u.address,a.address)||u.chainId!==CHAIN_ID)throw new EventError(401,'Session changed or expired');if(!u.roles.includes('CUSTOMER'))throw new EventError(403,'Customer role required');}
 async function tx<T>(pool:Pool,fn:(db:PoolClient)=>Promise<T>){const db=await pool.connect();try{await db.query('BEGIN');await db.query("SET LOCAL lock_timeout='5s'");const out=await fn(db);await db.query('COMMIT');return out;}catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}}
 function quoteView(q:Quote){return {id:q.id,faceValueMinor:q.face_value_minor,gasUnits:q.gas_units,gasPriceWei:q.gas_price_wei,simulatedEthEurMinor:q.eth_eur_minor,bufferBps:q.buffer_bps,gasFeeMinor:q.gas_fee_minor,adminFeeMinor:q.admin_minor,managementFeeMinor:q.management_fee_minor,totalMinor:q.total_minor,estimationMode:q.estimation_mode,expiresAt:q.expires_at,currency:'EUR'};}
 async function payment(db:Pool|PoolClient,id:string){return (await db.query<Quote & {authorized_at:Date;assistance_requested:boolean}>(`SELECT q.*, p.authorized_at, (EXISTS(SELECT 1 FROM primary_pending_assistance a WHERE a.order_uuid=p.order_uuid) OR EXISTS(SELECT 1 FROM primary_ticket_assistance a WHERE a.order_uuid=p.order_uuid AND a.assistance_mask>0)) AS assistance_requested FROM primary_mock_payments p JOIN primary_fee_quotes q ON q.id=p.quote_uuid WHERE p.order_uuid=$1`,[id])).rows[0];}
@@ -40,10 +43,11 @@ export async function createQuote(pool:Pool,a:AuthenticatedUser,token:unknown,id
  assertMockEnabled();await recheck(pool,a,token);const initial=await owned(pool,a,id);const v=await verifiedTicketRegistry(pool);
  return tx(pool,async db=>{await lockEvent(db,initial.event_uuid);const o=await owned(db,a,id,true);await recheck(db,a,token);const adapter=await validateHold(db,v,o);
  const cfg=feeConfig();let gas=cfg.budgetGas;let mode:'BUDGET'|'LIVE'='BUDGET';
- if(process.env.PRIMARY_QUOTE_MINTER){const account=getAddress(process.env.PRIMARY_QUOTE_MINTER);const call=adapter.preparePrimaryMint({orderHash:o.order_hash,recipient:o.customer_wallet,eventId:BigInt(o.event_id),categoryId:BigInt(o.category_id),seatKey:o.seat_key});
+ const quoteMinter=network.testnet?network.accounts.minter:process.env.PRIMARY_QUOTE_MINTER;
+ if(quoteMinter){const account=getAddress(quoteMinter);const call=adapter.preparePrimaryMint({orderHash:o.order_hash,recipient:o.customer_wallet,eventId:BigInt(o.event_id),categoryId:BigInt(o.category_id),seatKey:o.seat_key});
  const authorized=await publicClient.readContract({address:call.to,abi:roleAbi,functionName:'hasRole',args:[keccak256(toHex('MINTER_ROLE')),account],blockNumber:adapter.blockNumber});if(!authorized)throw new EventError(503,'Configured quote minter has no MINTER_ROLE');
- gas=await publicClient.estimateGas({account,to:call.to,data:call.data,value:0n});mode='LIVE';}
- const price=await publicClient.getGasPrice();const fee=calculateFee({face:BigInt(o.face_value_minor),gas,price,ethEurMinor:cfg.ethEurMinor,bufferBps:cfg.bufferBps,adminMinor:cfg.adminMinor});
+ gas=await estimateOperationalGas({account,to:call.to,data:call.data,value:0n});mode='LIVE';}
+ const price=await getOperationalGasPrice();const fee=calculateFee({face:BigInt(o.face_value_minor),gas,price,ethEurMinor:cfg.ethEurMinor,bufferBps:cfg.bufferBps,adminMinor:cfg.adminMinor});
  await assertCurrent(v);await recheck(db,a,token);const now=(await db.query<{now:Date}>('SELECT clock_timestamp() AS now')).rows[0].now;const expiry=quoteExpiry(now,o.expires_at);if(expiry<=now)throw new EventError(409,'Reservation expired');
  const q=(await db.query<Quote>(`INSERT INTO primary_fee_quotes(order_uuid,face_value_minor,gas_units,gas_price_wei,eth_eur_minor,buffer_bps,admin_minor,gas_fee_minor,estimation_mode,block_number,block_hash,created_at,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,[id,o.face_value_minor,gas.toString(),price.toString(),cfg.ethEurMinor.toString(),cfg.bufferBps.toString(),cfg.adminMinor.toString(),fee.gasFee.toString(),mode,adapter.blockNumber.toString(),adapter.blockHash,now,expiry])).rows[0];return quoteView(q);});
 }

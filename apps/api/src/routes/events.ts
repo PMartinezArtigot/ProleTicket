@@ -1,3 +1,4 @@
+import { safeNetworkError } from "../blockchain/network.js";
 import { Router } from "express";
 import type { Request, Response, RequestHandler } from "express";
 import type { Pool, PoolClient } from "pg";
@@ -7,7 +8,7 @@ import type { Hex } from "viem";
 import { requireSession, requireRole, requireTrustedOrigin } from "../middleware/authorize.js";
 import { readSession, SESSION_COOKIE } from "../auth/session.js";
 import type { AuthenticatedUser } from "../auth/session.js";
-import { LOCAL_CHAIN_ID, publicClient } from "../blockchain/client.js";
+import { CHAIN_ID, publicClient } from "../blockchain/client.js";
 import { VARIANTS, getDeployment, verifyDeployments, assertSnapshot } from "../blockchain/deployments.js";
 import { configSchema, createData, actionData, assertDeployment, assertOrganizer,
   currentPolicy, verifyEventTransaction, EventError } from "../blockchain/eventTransactions.js";
@@ -27,7 +28,7 @@ function parse<S extends z.ZodTypeAny>(schema: S, value: unknown): z.output<S> {
 }
 function actor(res: Response): AuthenticatedUser {
   const user = res.locals.auth as AuthenticatedUser;
-  if (user.chainId !== LOCAL_CHAIN_ID) throw new EventError(409, "Authenticate on Hardhat (31337)");
+  if (user.chainId !== CHAIN_ID) throw new EventError(409, "Authenticate on the configured network");
   return user;
 }
 function expectIdentity(user: AuthenticatedUser, body: { expectedUserId: string; expectedWallet: string }) {
@@ -50,7 +51,7 @@ async function write<T>(pool: Pool, req: Request, user: AuthenticatedUser, fn: (
     await client.query("SELECT pg_advisory_xact_lock(604218, 1)");
     await client.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [user.userId]);
     const current = await readSession(client, req.cookies?.[SESSION_COOKIE]);
-    if (!current || current.userId !== user.userId || current.address.toLowerCase() !== user.address.toLowerCase() || current.chainId !== LOCAL_CHAIN_ID) {
+    if (!current || current.userId !== user.userId || current.address.toLowerCase() !== user.address.toLowerCase() || current.chainId !== CHAIN_ID) {
       throw new EventError(401, "Session no longer available");
     }
     if (!current.roles.includes("ORGANIZER")) throw new EventError(403, "Organizer role no longer assigned");
@@ -69,7 +70,7 @@ const route = (fn: (req: Request, res: Response) => Promise<void>): RequestHandl
     if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") {
       res.status(409).json({ error: "Transaction or on-chain event is already linked to another event record" }); return;
     }
-    console.error("[Events]", error instanceof Error ? error.message : "Unknown error");
+    console.error("[Events]", safeNetworkError(error));
     res.status(503).json({ error: "Event service unavailable; preserve any transaction hash and retry verification" });
   }
 };
@@ -123,7 +124,7 @@ export function createEventsRouter(pool: Pool) {
       const result = await client.query<EventRecord>(`INSERT INTO events(organizer_user_id,organizer_wallet,variant,chain_id,contract_address,
         genesis_block_hash,deployment_block_hash,title,venue,description,config,creation_data)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12) RETURNING *`,
-        [user.userId,user.address.toLowerCase(),body.variant,LOCAL_CHAIN_ID,d.address.toLowerCase(),verified.manifest.genesisBlockHash,
+        [user.userId,user.address.toLowerCase(),body.variant,CHAIN_ID,d.address.toLowerCase(),verified.manifest.genesisBlockHash,
           d.deploymentBlockHash,body.title,body.venue,body.description,JSON.stringify(body.config),data]);
       return result.rows[0];
     });
@@ -147,7 +148,7 @@ export function createEventsRouter(pool: Pool) {
     try { await publicClient.call({account:getAddress(user.address),to:d.address,data,blockNumber:verified.blockNumber}); }
     catch { throw new EventError(409,"Transaction simulation failed: check current policy, times and permissions"); }
     await assertSnapshot(verified);
-    res.json({ eventId:id,action:body.action,chainId:LOCAL_CHAIN_ID,account:getAddress(user.address),to:d.address,data,value:"0" });
+    res.json({ eventId:id,action:body.action,chainId:CHAIN_ID,account:getAddress(user.address),to:d.address,data,value:"0" });
   }));
 
   router.post("/:id/confirm", route(async (req,res) => {

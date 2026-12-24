@@ -1,3 +1,5 @@
+import { CHAIN_ID } from "./network.js";
+import type { SupportedChainId } from "./network.js";
 import {
   encodeFunctionData,
   getAddress,
@@ -10,7 +12,7 @@ import {
 import type { Address, Hex } from "viem";
 import { z } from "zod";
 
-export const RESALE_CHAIN_ID = 31337;
+export const RESALE_CHAIN_ID = CHAIN_ID;
 export const INTENT_LIFETIME = 120n;
 export const MAX_PRICE_MINOR = 10_000_000n;
 const UINT_LIMIT = 1n << 256n;
@@ -86,7 +88,7 @@ export function parseIntent<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.
 }
 
 export type MarketBinding = {
-  chainId: 31337;
+  chainId:SupportedChainId;
   marketplace: Address;
   ticket: Address;
   deploymentKey: Hex;

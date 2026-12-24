@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../blockchain/network.js";
 import { randomBytes } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { readSession } from '../auth/session.js';
@@ -14,7 +15,7 @@ export function expiration(now:Date,saleEndsAt:string){return new Date(Math.min(
 function response(o:OrderRow){return {id:o.id,eventId:o.event_uuid,categoryId:o.category_uuid,seatId:o.seat_uuid,status:o.effective_status,faceValueMinor:o.face_value_minor,currency:'EUR',createdAt:o.created_at,expiresAt:o.expires_at,paymentEnabled:false as const};}
 async function recheck(db:Pool|PoolClient,a:AuthenticatedUser,token:unknown){
  const current=await readSession(db,token);
- if(!current||current.userId!==a.userId||!same(current.address,a.address)||current.chainId!==31337)throw new EventError(401,'Session changed or expired');
+ if(!current||current.userId!==a.userId||!same(current.address,a.address)||current.chainId!==CHAIN_ID)throw new EventError(401,'Session changed or expired');
  if(!current.roles.includes('CUSTOMER'))throw new EventError(403,'Customer role required');
 }
 async function tx<T>(pool:Pool,fn:(db:PoolClient)=>Promise<T>){const db=await pool.connect();try{await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');await db.query("SET LOCAL lock_timeout='5s'");const out=await fn(db);await db.query('COMMIT');return out;}catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}}

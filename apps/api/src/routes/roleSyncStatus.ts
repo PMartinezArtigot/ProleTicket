@@ -1,3 +1,5 @@
+import { safeNetworkError } from "../blockchain/network.js";
+import { CHAIN_ID } from "../blockchain/network.js";
 import { Router } from "express";
 import type { ErrorRequestHandler, Response } from "express";
 import type { Pool } from "pg";
@@ -83,7 +85,7 @@ export async function readRoleSyncStatus(pool: Pool, userId: string, deps: Statu
   const pairs = new Set(registry.rows.map(d => `${d.contract_version}:${d.variant}`));
   if (registry.rows.length !== 4 || byId.size !== 4 || pairs.size !== 4 ||
       !["1:ERC721","1:ERC1155","2:ERC721","2:ERC1155"].every(p => pairs.has(p)) ||
-      registry.rows.some(d => d.chain_id !== 31337) ||
+      registry.rows.some(d => d.chain_id !== CHAIN_ID) ||
       new Set(registry.rows.map(d => d.contract_address.toLowerCase())).size !== 4) {
     throw new Error("Incomplete current deployment registry");
   }
@@ -128,7 +130,7 @@ export async function readRoleSyncStatus(pool: Pool, userId: string, deps: Statu
 }
 
 function unavailable(res: Response, error: unknown) {
-  console.error("[Role sync status]", error instanceof Error ? error.message : "Unknown error");
+  console.error("[Role sync status]", safeNetworkError(error));
   res.status(503).json({status:"UNAVAILABLE",error:"Current deployment or synchronization status unavailable"});
 }
 

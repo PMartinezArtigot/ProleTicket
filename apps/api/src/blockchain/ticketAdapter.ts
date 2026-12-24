@@ -1,3 +1,5 @@
+import { CHAIN_ID } from "./network.js";
+import type { SupportedChainId } from "./network.js";
 import { encodeFunctionData, parseAbi, getAddress, zeroAddress, zeroHash } from 'viem';
 import type { Address, Hex } from 'viem';
 import { publicClient } from './client.js';
@@ -29,7 +31,7 @@ export function decodeState(state:number):TicketState|null {
   switch(state){case 0:return null;case 1:return 'ISSUED';case 2:return 'REDEEMED';case 3:return 'EVENT_CANCELLED';default:throw new Error('Unknown ticket state');}
 }
 export interface PrimaryMint {orderHash:Hex;recipient:Address;eventId:bigint;categoryId:bigint;seatKey:Hex}
-export interface MintCall {to:Address;data:Hex;value:0n;chainId:31337;ticketDeploymentUuid:string}
+export interface MintCall {to:Address;data:Hex;value:0n;chainId:SupportedChainId;ticketDeploymentUuid:string}
 export function preparePrimaryMint(d:RegisteredTicketDeployment,p:PrimaryMint):MintCall {
   requireId(p.eventId);requireId(p.categoryId);requireHash(p.orderHash);requireHash(p.seatKey,true);
   const recipient=getAddress(p.recipient);ensure(!same(recipient,zeroAddress),'Invalid recipient');

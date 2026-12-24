@@ -1,9 +1,13 @@
+import { getOperationalGasPrice, estimateOperationalGas } from "./gasPricing.js";
+import { sendSignedTransaction } from "./broadcast.js";
+import { CHAIN_ID, isWorkerEnvironment, requireBroadcast, network } from "./network.js";
+import { currentSnapshot } from "./client.js";
 import type { Pool, PoolClient } from "pg";
 import { keccak256, TransactionReceiptNotFoundError } from "viem";
 import type { Address, Hex, TransactionSerializedLegacy } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
-  LOCAL_RPC_URL,
+  assertMiningMode,
   publicClient,
   verifyBlockchainConnection,
 } from "./client.js";
@@ -64,14 +68,15 @@ const fields = `l.*,extract(epoch FROM l.signature_deadline)::bigint::text AS de
   extract(epoch FROM l.expires_at)::bigint::text AS expires`;
 const lower = <T extends string>(x: T) => x.toLowerCase() as T;
 export function listingConfig(env: NodeJS.ProcessEnv = process.env) {
+  requireBroadcast();
   requireListing(
+    isWorkerEnvironment(env) &&
     env.NODE_ENV === "development" &&
       env.MOCK_PAYMENTS_ONLY === "true" &&
       env.RESALE_LISTING_RELAYER_ENABLED === "true" &&
       env.PGHOST === "127.0.0.1" &&
-      env.PGDATABASE === "proleticket" &&
-      !env.PGSERVICE &&
-      LOCAL_RPC_URL === "http://127.0.0.1:8545",
+      env.PGDATABASE === network.database &&
+      !env.PGSERVICE,
     "Explicit local development opt-in required",
   );
   const key = env.RESALE_RELAYER_PRIVATE_KEY,
@@ -87,28 +92,11 @@ export function listingConfig(env: NodeJS.ProcessEnv = process.env) {
   const account = privateKeyToAccount(key as Hex);
   requireListing(
     equalHex(account.address, RELAYER),
-    "Only dedicated Hardhat #6 is supported",
+    network.testnet ? "Dedicated listing relayer key/address mismatch" : "Only dedicated Hardhat #6 is supported",
   );
   return { account, rate: BigInt(rate) };
 }
-export async function assertListingNetwork() {
-  await verifyBlockchainConnection();
-  const response = await fetch(LOCAL_RPC_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "hardhat_getAutomine",
-      params: [],
-    }),
-    signal: AbortSignal.timeout(5000),
-  });
-  requireListing(
-    response.ok && (await response.json()).result === true,
-    "Local Hardhat automining required",
-  );
-}
+export const assertListingNetwork = assertMiningMode;
 function marketFor(v: Registry, l: Listing) {
   const market = v.markets.find((m) => m.id === l.marketplace_uuid);
   requireListing(market, "Listing outside current deployment");
@@ -169,12 +157,7 @@ async function originalBlock(v: Registry, l: Listing, m: RegisteredMarket) {
 }
 async function current(v: Registry) {
   await assertVersionSnapshots(v.parent.versions);
-  const head = await publicClient.getBlock({ blockTag: "latest" });
-  requireListing(
-    head.number === v.parent.versions.v2.blockNumber &&
-      equalHex(head.hash, v.parent.versions.v2.blockHash),
-    "Head changed during preflight",
-  );
+  const head = await currentSnapshot(v.parent.versions.v2.blockNumber, v.parent.versions.v2.blockHash);
   return head.timestamp;
 }
 async function noncePair(account: Account) {
@@ -204,7 +187,7 @@ async function prepare(
     {
       userId: l.seller_user_id,
       address: l.seller_wallet,
-      chainId: 31337,
+      chainId: CHAIN_ID,
       roles: ["CUSTOMER"],
     },
     {
@@ -230,13 +213,13 @@ async function prepare(
   const call = proof.call;
   const [nonces, estimate, gasPrice, balance] = await Promise.all([
     noncePair(account),
-    publicClient.estimateGas({
+    estimateOperationalGas({
       account: account.address,
       to: call.to,
       data: call.data,
       value: 0n,
     }),
-    publicClient.getGasPrice(),
+    getOperationalGasPrice(),
     publicClient.getBalance({ address: account.address }),
   ]);
   const [nonce, pending] = nonces,
@@ -245,7 +228,7 @@ async function prepare(
     nonce === pending &&
       gasPrice > 0n &&
       gasPrice <= MAX_GAS_PRICE &&
-      balance >= gas * gasPrice,
+      (!network.testnet || gas * gasPrice <= 20_000_000_000_000_000n) && balance >= gas * gasPrice,
     "Relayer nonce or gas funding unavailable",
   );
   await db.query("BEGIN");
@@ -265,7 +248,7 @@ async function prepare(
     await current(v);
     const raw = await account.signTransaction({
       type: "legacy",
-      chainId: 31337,
+      chainId: CHAIN_ID,
       nonce,
       to: call.to,
       data: call.data,
@@ -353,7 +336,7 @@ async function recover(
     }
     // Already committed signed bytes. Replaying only these bytes is safe even if a previous
     // broadcast acknowledgement was lost. An expired authorization can revert and consume gas.
-    const hash = await publicClient.sendRawTransaction({
+    const hash = await sendSignedTransaction({
       serializedTransaction: a.signed_transaction,
     });
     requireListing(

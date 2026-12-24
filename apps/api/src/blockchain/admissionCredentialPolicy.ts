@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "./network.js";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import {
@@ -142,7 +143,7 @@ export function typedCredential(b: CredentialBinding, c: Credential) {
     domain: {
       name: "ProleTicket Admission",
       version: "1",
-      chainId: 31337,
+      chainId: CHAIN_ID,
       verifyingContract: getAddress(b.controller),
     },
     types: admissionTypes,
@@ -174,7 +175,7 @@ export function entryCall(b: CredentialBinding, c: Credential, sig: Hex) {
   typedCredential(b, c);
   if (!signatureSchema.safeParse(sig).success) throw new StaffError(400, "Invalid credential signature");
   return {
-    chainId: 31337 as const,
+    chainId: CHAIN_ID,
     account: getAddress(c.scanner),
     to: getAddress(b.controller),
     data: encodeFunctionData({ abi: admissionAbi, functionName: "admit", args: [c, sig] }),

@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../blockchain/network.js";
 import type { Pool, PoolClient } from "pg";
 import type { Hex } from "viem";
 import type { AuthenticatedUser } from "../auth/session.js";
@@ -41,7 +42,7 @@ async function recheck(
 ) {
   const u = await readSession(db, token);
   demand(
-    u && u.chainId === 31337 && u.userId === a.userId && equal(u.address, a.address),
+    u && u.chainId === CHAIN_ID && u.userId === a.userId && equal(u.address, a.address),
     "Session changed; sign in again",
     401,
   );
@@ -56,7 +57,7 @@ export async function confirmAdmission(
 ) {
   localStaffOnly();
   demand(
-    actor.chainId === 31337 && (actor.roles.includes("VENUE_STAFF") || actor.roles.includes("ORGANIZER")),
+    actor.chainId === CHAIN_ID && (actor.roles.includes("VENUE_STAFF") || actor.roles.includes("ORGANIZER")),
     "Insufficient permissions",
     403,
   );

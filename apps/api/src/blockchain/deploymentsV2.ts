@@ -1,10 +1,11 @@
+import { network } from "./network.js";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { getAddress, keccak256, parseAbi, zeroHash } from "viem";
 import type { Address, Hex } from "viem";
-import { publicClient, LOCAL_CHAIN_ID, LOCAL_RPC_URL, verifyBlockchainConnection } from "./client.js";
+import { publicClient, CHAIN_ID, LOCAL_RPC_URL, verifyBlockchainConnection } from "./client.js";
 import { VARIANTS, ORGANIZER_ROLE } from "./deployments.js";
 import type { Variant } from "./deployments.js";
 
@@ -18,7 +19,7 @@ const verificationAbi = [...roleReadAbi, ...parseAbi([
   "function MAX_SEAT_BATCH() view returns (uint256)",
   "function ALL_BENEFITS() view returns (uint256)",
 ])] as const;
-const localAdmin = getAddress("0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266");
+const localAdmin = network.accounts.admin;
 const addressSchema = z.string().regex(/^0x[0-9a-fA-F]{40}$/).transform(v => getAddress(v.toLowerCase()));
 const hashSchema = z.string().regex(/^0x[0-9a-fA-F]{64}$/).transform(v => v.toLowerCase() as Hex);
 const decimal = z.string().regex(/^(0|[1-9][0-9]*)$/);
@@ -30,8 +31,8 @@ const recordSchema = z.object({
 });
 const schema = z.object({
   schemaVersion: z.literal(2), contractVersion: z.literal(2), deploymentId: z.string().uuid(),
-  status: z.literal("READY"), network: z.literal("localhost"), chainId: z.literal(LOCAL_CHAIN_ID),
-  rpcUrl: z.literal(LOCAL_RPC_URL), genesisBlockHash: hashSchema,
+  status: z.literal("READY"), network: z.literal(network.manifestNetwork), chainId: z.literal(CHAIN_ID),
+  rpcUrl: z.literal(network.manifestRPC), genesisBlockHash: hashSchema,
   startedAt: z.string(), generatedAt: z.string(), contractName: z.literal("EventManagerV2"),
   creationBytecodeHash: hashSchema, abi: z.array(z.unknown()).min(1),
   organizerBootstrap: z.literal("NONE"), deployments: z.array(recordSchema).length(2), inFlight: z.null(),
@@ -61,7 +62,7 @@ export function parseManifestV2(raw: unknown): ManifestV2 {
 export async function loadManifestV2(): Promise<ManifestV2> {
   const path = process.env.EVENT_MANAGER_V2_MANIFEST_PATH
     ? resolve(process.env.EVENT_MANAGER_V2_MANIFEST_PATH)
-    : fileURLToPath(new URL("../../../../deployments/local/event-managers-v2.json", import.meta.url));
+    : fileURLToPath(new URL(`../../../../deployments/${network.mode}/event-managers-v2.json`, import.meta.url));
   return parseManifestV2(JSON.parse(await readFile(path, "utf8")));
 }
 export function getDeploymentV2(manifest: ManifestV2, variant: Variant): RecordV2 {

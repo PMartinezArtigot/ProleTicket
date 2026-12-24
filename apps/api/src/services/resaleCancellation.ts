@@ -1,3 +1,5 @@
+import { getOperationalGasPrice, estimateOperationalGas } from "../blockchain/gasPricing.js";
+import { verifiedResaleRegistry } from "../blockchain/resaleDeploymentRegistry.js";
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type { Address, Hex } from "viem";
@@ -193,8 +195,8 @@ function live(r: Hold) {
     "Cancellation hold expired or unavailable",
   );
 }
-async function proof(pool: Pool, r: Hold) {
-  const p = await verifyCancellationListing(pool, r.listing_uuid, r.id);
+async function proof(pool: Pool, r: Hold, selected?: Awaited<ReturnType<typeof verifiedResaleRegistry>>) {
+  const p = await verifyCancellationListing(pool, r.listing_uuid, r.id, false, selected);
   requireIntent(p, "Listing no longer verified or available");
   return p;
 }
@@ -312,7 +314,7 @@ export async function quoteCancellation(
   live(r);
   const p = await proof(pool, r),
     cfg = feeConfig(),
-    price = await publicClient.getGasPrice();
+    price = await getOperationalGasPrice();
   requireIntent(
     price > 0n && price <= MAX_GAS_PRICE,
     "Gas price outside local budget",
@@ -397,8 +399,9 @@ export async function payCancellation(
   let p: CheckoutProof,
     consent: Awaited<ReturnType<typeof verifyCancellationAuthorization>>;
   try {
-    p = await proof(pool, r);
-    consent = await verifyCancellationAuthorization(pool, a, signed);
+    const selected = await verifiedResaleRegistry(pool);
+    p = await proof(pool, r, selected);
+    consent = await verifyCancellationAuthorization(pool, a, signed, selected);
   } catch (e) {
     const old = await replay(pool, await hold(pool, a, r.id));
     if (old) {
@@ -416,13 +419,13 @@ export async function payCancellation(
     "Authorization terms changed",
   );
   const [estimate, gasPrice] = await Promise.all([
-    publicClient.estimateGas({
+    estimateOperationalGas({
       account: RELAYER,
       to: consent.call.to,
       data: consent.call.data,
       value: 0n,
     }),
-    publicClient.getGasPrice(),
+    getOperationalGasPrice(),
   ]);
   return tx(pool, a, token, async (db) => {
     const locked = await hold(db, a, r.id, true),
