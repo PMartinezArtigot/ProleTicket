@@ -8,6 +8,7 @@ import type { Address, Hex } from "viem";
 import { publicClient, CHAIN_ID, LOCAL_RPC_URL, verifyBlockchainConnection } from "./client.js";
 import { VARIANTS, ORGANIZER_ROLE } from "./deployments.js";
 import type { Variant } from "./deployments.js";
+import { assertConstructorAdminGrant } from "./deploymentEvidence.js";
 
 export const roleReadAbi = parseAbi([
   "function DEFAULT_ADMIN_ROLE() view returns (bytes32)",
@@ -94,14 +95,19 @@ async function verifyRecord(m: ManifestV2, d: RecordV2, blockNumber: bigint): Pr
   ensure(same(keccak256(creationCode), m.creationBytecodeHash), `${label}: creation bytecode mismatch`);
   ensure(code && code !== "0x" && same(keccak256(code), d.runtimeBytecodeHash), `${label}: runtime bytecode mismatch`);
   const o = { address: d.address, abi: verificationAbi, blockNumber } as const;
-  const [adminRole, organizerRole, maxBatch, benefits, initialAdmin] = await Promise.all([
+  const [adminRole, organizerRole, maxBatch, benefits] = await Promise.all([
     publicClient.readContract({ ...o, functionName: "DEFAULT_ADMIN_ROLE" }),
     publicClient.readContract({ ...o, functionName: "ORGANIZER_ROLE" }),
     publicClient.readContract({ ...o, functionName: "MAX_SEAT_BATCH" }),
     publicClient.readContract({ ...o, functionName: "ALL_BENEFITS" }),
-    publicClient.readContract({ ...o, blockNumber: receipt.blockNumber, functionName: "hasRole", args: [zeroHash, d.administrator] }),
   ]);
-  ensure(adminRole === zeroHash && organizerRole === ORGANIZER_ROLE && maxBatch === 100n && benefits === 63n && initialAdmin, `${label}: contract interface or initial administrator mismatch`);
+  ensure(adminRole === zeroHash && organizerRole === ORGANIZER_ROLE && maxBatch === 100n && benefits === 63n, `${label}: contract interface mismatch`);
+  if (network.testnet) {
+    assertConstructorAdminGrant(receipt, d.address, d.administrator);
+  } else {
+    const initialAdmin = await publicClient.readContract({ ...o, blockNumber: receipt.blockNumber, functionName: "hasRole", args: [zeroHash, d.administrator] });
+    ensure(initialAdmin, `${label}: initial administrator mismatch`);
+  }
 }
 export async function verifyDeploymentsV2(): Promise<VerifiedV2> {
   const manifest = await loadManifestV2();

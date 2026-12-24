@@ -1,6 +1,8 @@
 import { network } from "./network.js";
 import { CHAIN_ID } from "./network.js";
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { assertConstructorAdminGrant, assertTicketCreationArtifact, assertTicketCounterEvidence } from './deploymentEvidence.js';
 import { z } from 'zod';
 import { getAddress, keccak256, encodeAbiParameters, parseAbi, zeroHash, zeroAddress } from 'viem';
 import type { Address, Hex } from 'viem';
@@ -25,6 +27,7 @@ const verificationAbi = parseAbi([
   'function supportsInterface(bytes4) view returns (bool)',
   'function hasRole(bytes32,address) view returns (bool)',
   'function nextTokenId() view returns (uint256)',
+  'function ticketState(uint256) view returns (uint8)',
 ]);
 export function parseTicketManifest(raw:unknown):TicketManifest {
   const m = schema.parse(raw);
@@ -66,14 +69,28 @@ export async function verifyTicketDeployments(versions:VerifiedVersions,rows:Reg
     ensure(t.value===0n&&t.input.length>130&&t.input.slice(-128).toLowerCase()===args.toLowerCase()&&same(keccak256(t.input.slice(0,-128) as Hex),d.creationBytecodeHash),'Ticket creation bytecode or constructor mismatch');
     ensure(code&&code!=='0x'&&same(keccak256(code),d.runtimeBytecodeHash),'Ticket runtime bytecode mismatch');
     const o={address:d.address,abi:verificationAbi,blockNumber} as const;
-    const [manager,correct,other,admin,initialId]=await Promise.all([
+    const [manager,correct,other]=await Promise.all([
       publicClient.readContract({...o,functionName:'eventManager'}),
       publicClient.readContract({...o,functionName:'supportsInterface',args:[interfaceId(d.variant)]}),
       publicClient.readContract({...o,functionName:'supportsInterface',args:[interfaceId(d.variant==='ERC721'?'ERC1155':'ERC721')]}),
-      publicClient.readContract({...o,blockNumber:r.blockNumber,functionName:'hasRole',args:[zeroHash,manifest.administrator]}),
-      publicClient.readContract({...o,blockNumber:r.blockNumber,functionName:'nextTokenId'}),
     ]);
-    ensure(same(manager,d.managerAddress)&&correct&&!other&&admin&&initialId===1n,'Ticket interface or initial state mismatch');
+    ensure(same(manager,d.managerAddress)&&correct&&!other,'Ticket interface mismatch');
+    if(network.testnet) {
+      assertConstructorAdminGrant(r,d.address,manifest.administrator);
+      const artifacts=fileURLToPath(new URL(`../../../../packages/contracts/${network.artifactDir}/`,import.meta.url));
+      await assertTicketCreationArtifact(artifacts,d.contractName,d.creationBytecodeHash);
+      const [nextId,firstState]=await Promise.all([
+        publicClient.readContract({...o,functionName:'nextTokenId'}),
+        publicClient.readContract({...o,functionName:'ticketState',args:[1n]}),
+      ]);
+      assertTicketCounterEvidence(nextId,firstState);
+    } else {
+      const [admin,initialId]=await Promise.all([
+        publicClient.readContract({...o,blockNumber:r.blockNumber,functionName:'hasRole',args:[zeroHash,manifest.administrator]}),
+        publicClient.readContract({...o,blockNumber:r.blockNumber,functionName:'nextTokenId'}),
+      ]);
+      ensure(admin&&initialId===1n,'Ticket initial state mismatch');
+    }
   }
   await assertVersionSnapshots(versions);
   return {manifest,versions,managers:rows};

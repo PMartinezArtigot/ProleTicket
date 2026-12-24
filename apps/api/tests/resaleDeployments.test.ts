@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Pool } from "pg";
-import { concatHex, encodeAbiParameters, getAddress, keccak256, zeroAddress, zeroHash } from "viem";
-import type { Hex } from "viem";
+import { concatHex, encodeAbiParameters, encodeEventTopics, getAddress, keccak256, parseAbi, zeroAddress, zeroHash } from "viem";
+import type { Hex, TransactionReceipt } from "viem";
 import {
-  ADMIN, RELAYER, SETTLER, checkConstructor, matchTicket, parseResaleManifest,
+  ADMIN, RELAYER, SETTLER, checkConstructor, matchTicket, parseResaleManifest, verifyInitialMarketplaceAdmin,
 } from "../src/blockchain/resaleDeployments.js";
 import {
   checkMembers, readRegisteredMarkets, resaleIdentities, roleTargets,
@@ -147,4 +147,46 @@ test("rejects missing and conflicting rows without overwriting them", async () =
   for (const key of Object.keys(item)) {
     await assert.rejects(readRegisteredMarkets(db([{ ...item, [key]: "different" }]), [item]));
   }
+});
+
+
+const constructorRoleAbi = parseAbi([
+  "event RoleGranted(bytes32 indexed role, address indexed account, address indexed sender)",
+]);
+type ReceiptLog = TransactionReceipt["logs"][number];
+function constructorGrant(address = addr(10), account = ADMIN, sender = ADMIN): ReceiptLog {
+  return {
+    address,
+    topics: encodeEventTopics({
+      abi: constructorRoleAbi, eventName: "RoleGranted", args: { role: zeroHash, account, sender },
+    }) as ReceiptLog["topics"],
+    data: "0x", blockHash: h(1), blockNumber: 1n, logIndex: 0,
+    transactionHash: h(2), transactionIndex: 0, removed: false,
+  };
+}
+test("Sepolia marketplace uses constructor evidence without historical state reads", async () => {
+  let historicalReads = 0;
+  const read = async () => { historicalReads++; throw new Error("archive state unavailable"); };
+  await verifyInitialMarketplaceAdmin(true, { logs: [constructorGrant()] }, addr(10), ADMIN, read);
+  assert.equal(historicalReads, 0);
+});
+test("Sepolia marketplace rejects missing or conflicting constructor evidence without fallback", async () => {
+  let historicalReads = 0;
+  const read = async () => { historicalReads++; return true; };
+  for (const logs of [[], [constructorGrant(addr(11))], [constructorGrant(addr(10), RELAYER)],
+    [constructorGrant(addr(10), ADMIN, SETTLER)], [constructorGrant(), constructorGrant()]]) {
+    await assert.rejects(verifyInitialMarketplaceAdmin(true, { logs }, addr(10), ADMIN, read),
+      /constructor administrator grant/);
+  }
+  assert.equal(historicalReads, 0);
+});
+test("Hardhat marketplace still requires a successful historical administrator check", async () => {
+  let historicalReads = 0;
+  await verifyInitialMarketplaceAdmin(false, { logs: [] }, addr(10), ADMIN,
+    async () => { historicalReads++; return true; });
+  await assert.rejects(verifyInitialMarketplaceAdmin(false, { logs: [] }, addr(10), ADMIN,
+    async () => { historicalReads++; return false; }), /role mismatch/);
+  assert.equal(historicalReads, 2);
+  await assert.rejects(verifyInitialMarketplaceAdmin(false, { logs: [] }, addr(10), ADMIN,
+    async () => { throw new Error("archive state unavailable"); }), /archive state unavailable/);
 });

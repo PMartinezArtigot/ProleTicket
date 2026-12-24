@@ -9,6 +9,7 @@ import {
   checkConstructor,
   matchTicket,
   parseAdmissionManifest,
+  verifyControllerRuntime,
 } from "../src/blockchain/admissionDeployments.js";
 import {
   checkMembers,
@@ -230,4 +231,31 @@ test("rejects missing and conflicting rows without overwriting them", async () =
   for (const key of Object.keys(item)) {
     await assert.rejects(readRegisteredControllers(db([{ ...item, [key]: "different" }]), [item]));
   }
+});
+
+
+test("Sepolia controller requires matching current runtime hash without deployment-block state", async () => {
+  let historicalReads = 0;
+  const read = async () => { historicalReads++; throw new Error("archive state unavailable"); };
+  const expected = keccak256(code);
+  await verifyControllerRuntime(true, code, expected, read);
+  for (const bad of [undefined, "0x" as const, "0x60ff" as const]) {
+    await assert.rejects(verifyControllerRuntime(true, bad, expected, read), /runtime mismatch/);
+  }
+  await assert.rejects(verifyControllerRuntime(true, code, h(99), read), /runtime mismatch/);
+  assert.equal(historicalReads, 0);
+});
+test("Hardhat controller still requires identical creation-block runtime", async () => {
+  let historicalReads = 0;
+  const expected = keccak256(code);
+  await verifyControllerRuntime(false, code, expected, async () => { historicalReads++; return code; });
+  for (const bad of [undefined, "0x" as const, "0x60ff" as const]) {
+    await assert.rejects(verifyControllerRuntime(false, code, expected, async () => {
+      historicalReads++;
+      return bad;
+    }), /runtime mismatch/);
+  }
+  assert.equal(historicalReads, 4);
+  await assert.rejects(verifyControllerRuntime(false, code, expected,
+    async () => { throw new Error("archive state unavailable"); }), /archive state unavailable/);
 });

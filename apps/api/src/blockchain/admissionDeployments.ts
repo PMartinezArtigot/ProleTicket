@@ -157,6 +157,27 @@ export function checkConstructor(input: Hex, codeHash: Hex, d: ControllerEntry) 
   ensure(same(keccak256(input.slice(0, -args.length) as Hex), codeHash), "Creation code mismatch");
 }
 
+/**
+ * The non-upgradeable controller's retained deployment-time runtime hash is
+ * checked against code at the pinned current snapshot on both networks.
+ * On Hardhat, additionally compare the actual creation-block runtime bytes.
+ * A public Sepolia RPC may have pruned that old state. This is not a fallback
+ * on arbitrary provider errors: the trusted artifact, constructor, receipt,
+ * canonical block, runtime hash and live bindings are still mandatory.
+ */
+export async function verifyControllerRuntime(
+  testnet: boolean,
+  code: Hex | undefined,
+  expectedHash: Hex,
+  readInitialCode: () => Promise<Hex | undefined>,
+): Promise<void> {
+  ensure(code && code !== "0x" && same(keccak256(code), expectedHash), "Controller runtime mismatch");
+  if (!testnet) {
+    const initialCode = await readInitialCode();
+    ensure(initialCode && same(initialCode, code), "Controller runtime mismatch");
+  }
+}
+
 export async function verifyAdmissionDeployments(
   parent: VerifiedTicketRegistry,
   raw?: unknown,
@@ -169,11 +190,10 @@ export async function verifyAdmissionDeployments(
   for (const d of m.deployments) {
     matchTicket(m, d, parent);
     const hash = d.deploymentTransactionHash;
-    const [tx, r, code, initialCode, canonical] = await Promise.all([
+    const [tx, r, code, canonical] = await Promise.all([
       publicClient.getTransaction({ hash }),
       publicClient.getTransactionReceipt({ hash }),
       publicClient.getCode({ address: d.address, blockNumber }),
-      publicClient.getCode({ address: d.address, blockNumber: BigInt(d.deploymentBlockNumber) }),
       publicClient.getBlock({ blockNumber: BigInt(d.deploymentBlockNumber) }),
     ]);
     ensure(
@@ -199,13 +219,8 @@ export async function verifyAdmissionDeployments(
       "Noncanonical or inconsistent deployment receipt",
     );
     checkConstructor(tx.input, m.creationBytecodeHash, d);
-    ensure(
-      code &&
-        code !== "0x" &&
-        initialCode &&
-        same(initialCode, code) &&
-        same(keccak256(code), d.runtimeBytecodeHash),
-      "Controller runtime mismatch",
+    await verifyControllerRuntime(network.testnet, code, d.runtimeBytecodeHash, () =>
+      publicClient.getCode({ address: d.address, blockNumber: r.blockNumber }),
     );
     const o = { address: d.address, abi: readAbi, blockNumber } as const;
     const [ticket, manager, key, lifetime, domain] = await Promise.all([

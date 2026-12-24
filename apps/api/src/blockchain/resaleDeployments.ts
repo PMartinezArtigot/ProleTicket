@@ -5,7 +5,8 @@ import { z } from "zod";
 import {
   encodeAbiParameters, getAddress, keccak256, parseAbi, toHex, zeroAddress, zeroHash,
 } from "viem";
-import type { Address, Hex } from "viem";
+import type { Address, Hex, TransactionReceipt } from "viem";
+import { assertConstructorAdminGrant } from "./deploymentEvidence.js";
 import { publicClient } from "./client.js";
 import { ensure, same } from "./deploymentsV2.js";
 import { assertVersionSnapshots } from "./deploymentRegistry.js";
@@ -98,6 +99,25 @@ export function checkConstructor(input: Hex, codeHash: Hex, d: MarketEntry) {
   ensure(same(keccak256(input.slice(0, -args.length) as Hex), codeHash), "Creation code mismatch");
 }
 
+/**
+ * The deployment receipt proves the constructor grant on Sepolia. Keep the
+ * historical storage check on Hardhat. Neither replaces the separate current
+ * defaultAdmin and exclusive operational-role checks.
+ */
+export async function verifyInitialMarketplaceAdmin(
+  testnet: boolean,
+  receipt: Pick<TransactionReceipt, "logs">,
+  address: Address,
+  administrator: Address,
+  readHistoricalAdmin: () => Promise<boolean>,
+): Promise<void> {
+  if (testnet) {
+    assertConstructorAdminGrant(receipt, address, administrator);
+  } else {
+    ensure(await readHistoricalAdmin(), "Marketplace binding or role mismatch");
+  }
+}
+
 export async function verifyResaleDeployments(parent: VerifiedTicketRegistry, raw?: unknown): Promise<VerifiedMarkets> {
   const m = parseResaleManifest(raw === undefined ? JSON.parse(await readFile(manifestPath, "utf8")) : raw);
   ensure(same(m.creationBytecodeHash, keccak256(await creationCode())), "Marketplace artifact mismatch");
@@ -120,19 +140,20 @@ export async function verifyResaleDeployments(parent: VerifiedTicketRegistry, ra
     checkConstructor(tx.input, m.creationBytecodeHash, d);
     ensure(code && code !== "0x" && same(keccak256(code), d.runtimeBytecodeHash), "Marketplace runtime mismatch");
     const o = { address: d.address, abi: readAbi, blockNumber } as const;
-    const [ticket, manager, key, admin, relay, settle, initialAdmin] = await Promise.all([
+    const [ticket, manager, key, admin, relay, settle] = await Promise.all([
       publicClient.readContract({ ...o, functionName: "ticket" }),
       publicClient.readContract({ ...o, functionName: "manager" }),
       publicClient.readContract({ ...o, functionName: "deploymentKey" }),
       publicClient.readContract({ ...o, functionName: "defaultAdmin" }),
       publicClient.readContract({ ...o, functionName: "RELAYER_ROLE" }),
       publicClient.readContract({ ...o, functionName: "SETTLER_ROLE" }),
-      publicClient.readContract({ address: d.address, blockNumber: r.blockNumber, abi: roleAbi,
-        functionName: "hasRole", args: [zeroHash, ADMIN] }),
     ]);
     ensure(same(ticket, d.ticketAddress) && same(manager, d.managerAddress) && same(key, d.deploymentKey) &&
-      same(admin, ADMIN) && initialAdmin && relay === relayerRole && settle === settlerRole,
+      same(admin, ADMIN) && relay === relayerRole && settle === settlerRole,
       "Marketplace binding or role mismatch");
+    await verifyInitialMarketplaceAdmin(network.testnet, r, d.address, ADMIN, () =>
+      publicClient.readContract({ address: d.address, blockNumber: r.blockNumber, abi: roleAbi,
+        functionName: "hasRole", args: [zeroHash, ADMIN] }));
   }
   await assertVersionSnapshots(parent.versions);
   return { manifest: m, parent };
