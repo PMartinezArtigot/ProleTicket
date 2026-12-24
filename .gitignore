@@ -31,3 +31,8 @@ Thumbs.db
 deployments/local/*.json
 deployments/local/*.tmp
 /deployments/local/
+
+# Generated public-testnet deployment evidence (back up privately)
+/deployments/arbitrum-sepolia/
+
+/packages/contracts/.arbitrum/
