@@ -1,6 +1,6 @@
 import { getOperationalGasPrice, estimateOperationalGas, validEffectiveGasPrice } from "./gasPricing.js";
 import { sendSignedTransaction, waitForOperationalReceipt } from "./broadcast.js";
-import { CHAIN_ID, network, isWorkerEnvironment, requireBroadcast, signerAccount } from "./network.js";
+import { CHAIN_ID, network, isWorkerEnvironment, requireBroadcast, signerAccount, safeNetworkError } from "./network.js";
 import type { Pool, PoolClient } from 'pg';
 import { encodeFunctionData, decodeEventLog, getAddress, keccak256, parseAbi, parseTransaction, recoverTransactionAddress, toHex, TransactionReceiptNotFoundError } from 'viem';
 import type { Address, Hex, TransactionSerialized } from 'viem';
@@ -113,5 +113,5 @@ export async function issuanceCycle(pool:Pool,db:PoolClient,account:Account){
  const attempts=await db.query<Attempt>("SELECT * FROM primary_issuance_attempts WHERE ticket_deployment_uuid=ANY($1::uuid[]) AND status='SIGNED' ORDER BY created_at",[ids]);
  ensure(attempts.rows.length<=1,'Multiple unresolved attempts');if(attempts.rows[0]){await recover(db,v,account,attempts.rows[0]);return;}
  const orders=await db.query<{id:string}>(`SELECT o.id FROM primary_orders o JOIN primary_mock_payments p ON p.order_uuid=o.id WHERE o.status='PAYMENT_AUTHORIZED' AND o.ticket_deployment_uuid=ANY($1::uuid[]) AND NOT EXISTS(SELECT 1 FROM primary_issuance_attempts i WHERE i.order_uuid=o.id) ORDER BY p.authorized_at,o.id LIMIT 20`,[ids]);
- for(const {id} of orders.rows){try{await prepare(db,v,account,id);console.log(`Order ${id}: signed attempt committed`);return;}catch{console.error(`Order ${id}: preflight deferred; review eligibility, sale window, registry and nonce`);const unresolved=await db.query("SELECT 1 FROM primary_issuance_attempts WHERE deployment_id=$1 AND status='SIGNED'",[v.manifest.deploymentId]);if(unresolved.rows.length)return;}}
+ for(const {id} of orders.rows){try{await prepare(db,v,account,id);console.log(`Order ${id}: signed attempt committed`);return;}catch(error){console.error(`Order ${id}: preflight deferred; review eligibility, sale window, registry and nonce`);if(network.testnet&&/rate limit|timed out/.test(safeNetworkError(error)))throw error;const unresolved=await db.query("SELECT 1 FROM primary_issuance_attempts WHERE deployment_id=$1 AND status='SIGNED'",[v.manifest.deploymentId]);if(unresolved.rows.length)return;}}
 }

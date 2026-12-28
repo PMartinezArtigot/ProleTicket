@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../../config/network";
 import { benefitBit } from "../admissionPass/admissionOperations";
 import { parseSupportSelections } from "../accessibility/assistanceOptions";
 import {
@@ -191,7 +192,7 @@ export function challengeLifetime(
     timing.serverAt === null
       ? Infinity
       : wallEnd - timing.serverAt - Math.max(0, timing.elapsedMs) - 1000;
-  const left = Math.min(wallEnd - wall, 90000, bound);
+  const left = Math.min(wallEnd - wall, 120000, bound);
   requirePass(left > 0, "Challenge expired");
   return { wallEnd, monotonicEnd: mono + left };
 }
@@ -255,7 +256,7 @@ export async function validateVerified(
     "value",
   ]);
   requirePass(
-    tx.chainId === 31337 &&
+    tx.chainId === CHAIN_ID &&
       tx.value === "0" &&
       same(address(tx.account), scanner) &&
       same(address(tx.to), event.controller) &&
@@ -279,7 +280,7 @@ export async function validateVerified(
       cred.deadline === BigInt(c.deadline) &&
       cred.deadline <= event.admissionEndsAt &&
       cred.deadline > cred.issuedAt &&
-      cred.deadline - cred.issuedAt <= 90n &&
+      cred.deadline - cred.issuedAt <= 120n &&
       encodeFunctionData({
         abi: entryAbi,
         functionName: "admit",
@@ -291,7 +292,7 @@ export async function validateVerified(
     domain: {
       name: "ProleTicket Admission",
       version: "1",
-      chainId: 31337,
+      chainId: CHAIN_ID,
       verifyingContract: event.controller,
     },
     types: admissionTypes,
@@ -355,7 +356,7 @@ export function parsePending(raw: string | null): PendingEntry | null {
   };
 }
 export const pendingKey = (userId: string, wallet: string) =>
-  "pt:admission:31337:" + uuid(userId) + ":" + address(wallet).toLowerCase();
+  "pt:admission:" + CHAIN_ID + ":" + uuid(userId) + ":" + address(wallet).toLowerCase();
 
 export function validateConfirmation(raw: unknown, pending: PendingEntry) {
   requirePass(typeof raw === "object" && raw !== null);

@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../../config/network";
 import Disclosure from "../../components/ui/Disclosure";
 import AdmissionPassPanel from "../admissionPass/AdmissionPassPanel";
 import { admissionTicket, type AdmissionTicket } from "../admissionPass/admissionPassPolicy";
@@ -87,11 +88,11 @@ function Tickets({
   return (
     <main className="ptt">
       <header className="ptt-hero">
-        <p className="ptt-eyebrow">PROLETICKET · LOCAL PROTOTYPE</p>
+        <p className="ptt-eyebrow">PROLETICKET · TEST PROTOTYPE</p>
         <h1>My Tickets</h1>
         <p>Your verified tickets, seating, VIP benefits and private assistance.</p>
       </header>
-      {!address || chainId !== 31337 ? (
+      {!address || chainId !== CHAIN_ID ? (
         <p role="alert">
           Connect the local test wallet and <Link to="/workspace">sign in</Link> before loading your tickets.
         </p>
@@ -141,7 +142,7 @@ function Tickets({
       {page && !admissionSelection && (
         <>
           <p className="ptt-note">
-            Verified local block {page.verifiedBlock}. Primary and resale tickets you currently own; refresh
+            Verified chain block {page.verifiedBlock}. Primary and resale tickets you currently own; refresh
             for current status.
           </p>
           {page.tickets.length === 0 ? (
@@ -182,7 +183,7 @@ function Tickets({
           </div>
         </>
       )}
-      {address && chainId === 31337 && !admissionSelection && (
+      {address && chainId === CHAIN_ID && !admissionSelection && (
         <SellerHistory
           address={address}
           chainId={chainId}
@@ -196,7 +197,7 @@ function Tickets({
           }}
         />
       )}
-      {address && chainId === 31337 && !admissionSelection && (
+      {address && chainId === CHAIN_ID && !admissionSelection && (
         <Disclosure
           title="Resale financial history"
           description="Review recorded simulated fees and proceeds."

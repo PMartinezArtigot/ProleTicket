@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../../config/network";
 import type { Address, Hex } from "viem";
 export interface StaffEvent {
   userId: string;
@@ -55,8 +56,8 @@ export function checkScope(event: StaffEvent, result: StaffIdentity) {
     result.eventUuid !== event.eventUuid ||
     result.managerDeploymentUuid !== event.managerDeploymentUuid ||
     result.eventId !== event.eventId ||
-    result.chainId !== 31337 ||
-    event.chainId !== 31337 ||
+    result.chainId !== CHAIN_ID ||
+    event.chainId !== CHAIN_ID ||
     !same(result.manager, event.manager)
   )
     throw new Error("Event or deployment changed; refresh the organizer dashboard");

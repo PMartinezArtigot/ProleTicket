@@ -1,4 +1,4 @@
-import { CHAIN_ID } from "./network.js";
+import { CHAIN_ID, network } from "./network.js";
 import type { SupportedChainId } from "./network.js";
 import {
   encodeFunctionData,
@@ -11,9 +11,11 @@ import {
 } from "viem";
 import type { Address, Hex } from "viem";
 import { z } from "zod";
+import { INTENT_LIFETIME, resaleDeadlineFor, resaleDeadlineValid } from "./resaleIntentTiming.js";
+import type { ResaleIntentPurpose } from "./resaleIntentTiming.js";
 
 export const RESALE_CHAIN_ID = CHAIN_ID;
-export const INTENT_LIFETIME = 120n;
+export { INTENT_LIFETIME };
 export const MAX_PRICE_MINOR = 10_000_000n;
 const UINT_LIMIT = 1n << 256n;
 const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
@@ -253,17 +255,16 @@ export function intentDigest(data: IntentTypedData): Hex {
   return data.primaryType === "ListTicket" ? hashTypedData(data) : hashTypedData(data);
 }
 
-export function deadlineFor(chainTime: bigint, dbTime: bigint, limit: bigint) {
+export function deadlineFor(chainTime: bigint, dbTime: bigint, limit: bigint, purpose: ResaleIntentPurpose = "standard") {
   // Local Hardhat's last block can be older than wall time while idle.
   // Limit platform authorization by the database clock and require that both clocks precede expiry.
-  const max = dbTime + INTENT_LIFETIME;
-  const deadline = max < limit ? max : limit;
-  checkDeadline(deadline, chainTime, dbTime, limit);
+  const deadline = resaleDeadlineFor(dbTime, limit, network.testnet, purpose);
+  checkDeadline(deadline, chainTime, dbTime, limit, purpose);
   return deadline;
 }
-export function checkDeadline(deadline: bigint, chainTime: bigint, dbTime: bigint, limit: bigint) {
+export function checkDeadline(deadline: bigint, chainTime: bigint, dbTime: bigint, limit: bigint, purpose: ResaleIntentPurpose = "standard") {
   requireIntent(
-    deadline > chainTime && deadline > dbTime && deadline <= limit && deadline <= dbTime + INTENT_LIFETIME,
+    resaleDeadlineValid(deadline, chainTime, dbTime, limit, network.testnet, purpose),
     "Authorization expired or outside its allowed lifetime",
   );
 }

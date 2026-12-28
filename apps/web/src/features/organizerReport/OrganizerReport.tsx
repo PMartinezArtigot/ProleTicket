@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../../config/network";
 import { useEffect, useRef, useState } from "react";
 import { useAccount } from "wagmi";
 import type { StaffEvent } from "../venueStaff/staffApi";
@@ -86,8 +87,8 @@ export default function OrganizerReport(props: StaffEvent) {
   const account = useAccount();
   if (
     !account.isConnected ||
-    props.chainId !== 31337 ||
-    account.chainId !== 31337 ||
+    props.chainId !== CHAIN_ID ||
+    account.chainId !== CHAIN_ID ||
     account.address?.toLowerCase() !== props.address.toLowerCase()
   )
     return null;

@@ -1,3 +1,4 @@
+import { NETWORK_LABEL } from "../../config/network";
 import type { AuthenticatedUser } from "./workspaceTypes";
 import { roleNames } from "./workspaceTypes";
 
@@ -69,7 +70,7 @@ export default function SessionCard(p: Props) {
           <>
             {!p.isConnected && <p>Connect your wallet before authenticating.</p>}
             {p.isConnected && !p.supportedChain && (
-              <p role="alert">Switch to Hardhat or Arbitrum Sepolia before authenticating.</p>
+              <p role="alert">Switch to {NETWORK_LABEL} before authenticating.</p>
             )}
             <div className="pt-actions">
               <button

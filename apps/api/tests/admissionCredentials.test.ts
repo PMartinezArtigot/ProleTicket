@@ -41,7 +41,7 @@ test("uses random nonzero 32-byte challenges", () => {
   }
 });
 test("caps the lifetime and respects exact event closing time", () => {
-  assert.equal(deadlineFor(100n, 300n), 190n);
+  assert.equal(deadlineFor(100n, 300n), 220n);
   assert.equal(deadlineFor(100n, 130n), 130n);
   assert.throws(() => deadlineFor(100n, 100n));
   assert.throws(() => deadlineFor(101n, 100n));

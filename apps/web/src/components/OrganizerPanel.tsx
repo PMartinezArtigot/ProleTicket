@@ -1,6 +1,8 @@
+import { CHAIN_ID, frontendNetwork } from "../config/network";
+import { assertSelectedWallet, estimateSelectedWalletGas, selectedWalletFees } from "../config/walletSafety";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { useSendTransaction } from "wagmi";
+import { useAccount, useSendTransaction } from "wagmi";
 import type { Address, Hex } from "viem";
 
 type Action = "CREATE" | "PUBLISH";
@@ -95,26 +97,23 @@ function euros(value: string) {
   return `€${n / 100n}.${(n % 100n).toString().padStart(2, "0")}`;
 }
 function guardKey(props: Props, id: string, action: Action) {
-  return `pt:event:31337:${props.userId}:${props.address.toLowerCase()}:${id}:${action}`;
+  return `pt:event:${CHAIN_ID}:${props.userId}:${props.address.toLowerCase()}:${id}:${action}`;
 }
 function readGuard(key: string) {
   try {
     return localStorage.getItem(key) ?? "";
   } catch {
-    return "";
+    return "STORAGE_UNAVAILABLE";
   }
 }
 function setGuard(key: string, value: string) {
-  try {
-    if (value) localStorage.setItem(key, value);
-    else localStorage.removeItem(key);
-  } catch {
-    /* Recovery also accepts a manually entered wallet hash. */
-  }
+  if (value) localStorage.setItem(key, value);
+  else localStorage.removeItem(key);
 }
 
 export default function OrganizerPanel(props: Props) {
   const { userId, address, chainId } = props;
+  const account = useAccount();
   const { sendTransactionAsync } = useSendTransaction();
   const identity = { expectedUserId: userId, expectedWallet: address };
   const [offset, setOffset] = useState(0);
@@ -142,7 +141,7 @@ export default function OrganizerPanel(props: Props) {
     };
   }, []);
   useEffect(() => {
-    if (chainId !== 31337) return;
+    if (chainId !== CHAIN_ID) return;
     const controller = new AbortController();
     void api<List>(`/api/events/mine?offset=${offset}`, { signal: controller.signal })
       .then((data) => {
@@ -235,7 +234,7 @@ export default function OrganizerPanel(props: Props) {
         throw new Error("Previous submission requires investigation; use transaction verification");
       const tx = await post<Prepared>(`/api/events/${row.id}/prepare`, { ...identity, action });
       if (
-        tx.chainId !== 31337 ||
+        tx.chainId !== CHAIN_ID ||
         tx.account.toLowerCase() !== address.toLowerCase() ||
         tx.to.toLowerCase() !== row.contract_address.toLowerCase() ||
         tx.eventId !== row.id ||
@@ -250,32 +249,45 @@ export default function OrganizerPanel(props: Props) {
         )
       )
         return;
+      if (!account.connector) throw new Error("Connected wallet provider unavailable");
+      const provider = await account.connector.getProvider();
+      await assertSelectedWallet(provider, address);
+      const gas = frontendNetwork.testnet ? await estimateSelectedWalletGas(provider, address, tx.to, tx.data) : undefined;
+      const fees = gas === undefined ? {} : await selectedWalletFees(provider, address, gas);
+      if (!mounted.current) return;
+      if (readGuard(key)) throw new Error("Previous submission requires investigation");
       // A local guard persists even when the wallet response is uncertain.
       setGuard(key, "UNKNOWN");
       const hash = await sendTransactionAsync({
         account: tx.account,
-        chainId: 31337,
+        connector: account.connector,
+        chainId: CHAIN_ID,
         to: tx.to,
         data: tx.data,
         value: 0n,
+        ...(gas === undefined ? {} : { gas }),
+        ...fees,
       });
-      setGuard(key, hash);
+      if (mounted.current) setNotice(`Submitted ${hash}. Preserve this hash for recovery.`);
+      try { setGuard(key, hash); } catch {
+        throw new Error(`Transaction submitted; unable to save locally. Recover hash ${hash}`);
+      }
       if (!mounted.current) return;
       setRecovery({ id: row.id, action, hash });
       await verify(row.id, action, hash);
     });
   }
-  if (chainId !== 31337)
+  if (chainId !== CHAIN_ID)
     return (
       <section>
         <h2>Organizer dashboard</h2>
-        <p>Switch to Hardhat and sign in again to manage local events.</p>
+        <p>Switch to the selected network and sign in again to manage events.</p>
       </section>
     );
   return (
     <section className="pt-legacy-workspace" aria-labelledby="organizer-heading">
       <h2 id="organizer-heading">Organizer dashboard</h2>
-      <p>Local prototype — no real payments. Each event belongs to one token-standard deployment.</p>
+      <p>Test-network prototype — no real payments. Each event belongs to one token-standard deployment.</p>
       <details className="pt-inline-details">
         <summary>Create legacy event intent</summary>
         <form onSubmit={(event) => void createIntent(event)}>

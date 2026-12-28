@@ -1,7 +1,7 @@
-import { network, assertRuntimeDatabase } from "./network.js";
+import { network, assertRuntimeDatabase, safeNetworkError } from "./network.js";
 import "dotenv/config";
 import pg from "pg";
-import { setTimeout as sleep } from "node:timers/promises";
+import { WorkerPacing, pauseWorker } from "./workerPacing.js";
 import {
   settlementConfig,
   settlementCycle,
@@ -9,6 +9,7 @@ import {
 import { assertListingNetwork } from "./resaleListingRelayer.js";
 import { verifiedResaleRegistry } from "./resaleDeploymentRegistry.js";
 import { requireListing } from "./resaleListingPolicy.js";
+let startupStage = "configuration and dedicated signing account";
 async function main() {
   const config = settlementConfig();
   const args = process.argv.slice(2);
@@ -20,23 +21,29 @@ async function main() {
   pool.on("error", () =>
     console.error("[Resale settlement] Idle DB connection lost"),
   );
+  const shutdown = new AbortController();
+  const pacing = new WorkerPacing(network.testnet, 2000, 15_000);
   let stopping = false,
     discard = false;
   const stop = () => {
     stopping = true;
+    shutdown.abort();
   };
   const lost = () => {
     discard = true;
-    stopping = true;
+    stop();
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   try {
+    startupStage = "PostgreSQL connection";
     const db = await pool.connect();
     let locked = false;
     db.on("error", lost);
     try {
+      startupStage = "database profile and schema";
       await assertRuntimeDatabase(db);
+      startupStage = "worker advisory lock";
       const r = await db.query<{
         locked: boolean;
         database: string;
@@ -51,20 +58,27 @@ async function main() {
           r.rows[0].host === "127.0.0.1",
         "Relayer lock busy or wrong database",
       );
+      startupStage = "RPC chain identity";
       await assertListingNetwork();
+      startupStage = "verified resale registry and on-chain permissions";
       await verifiedResaleRegistry(pool);
       console.log("[Resale settlement] Selected-network dedicated relayer started");
       while (!stopping) {
+        let failed = false;
         try {
           await settlementCycle(pool, db, config);
-        } catch {
+        } catch (error) {
+          failed = true;
           console.error(
             "[Resale settlement] Cycle deferred; no replacement transaction or fabricated receipt",
           );
+          if (network.testnet) console.error("[Resale settlement]", safeNetworkError(error));
           if (args[0] === "--once") process.exitCode = 1;
         }
         if (stopping || args[0] === "--once") break;
-        await sleep(2000);
+        const delay = pacing.nextDelay(failed);
+        if (failed && network.testnet) console.log(`[Resale settlement] Cooldown: ${Math.ceil(delay / 1000)} seconds`);
+        await pauseWorker(delay, shutdown.signal);
       }
     } finally {
       db.removeListener("error", lost);
@@ -83,9 +97,8 @@ async function main() {
     await pool.end();
   }
 }
-main().catch(() => {
-  console.error(
-    "[Resale settlement] Startup failed; verify local opt-in, dedicated account #7, registry and worker lock",
-  );
+main().catch((error: unknown) => {
+  console.error("[Resale settlement] Startup failed at " + startupStage);
+  if (network.testnet) console.error("[Resale settlement]", safeNetworkError(error));
   process.exitCode = 1;
 });

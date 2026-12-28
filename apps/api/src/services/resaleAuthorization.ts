@@ -1,5 +1,6 @@
 import { currentSnapshot } from "../blockchain/client.js";
 import type { Pool, PoolClient } from "pg";
+import type { ResaleIntentPurpose } from "../blockchain/resaleIntentTiming.js";
 import { parseAbi, parseEventLogs } from "viem";
 import type { Address, Hex } from "viem";
 import { publicClient } from "../blockchain/client.js";
@@ -257,7 +258,9 @@ async function loadSeller(
   a: ResaleActor,
   id: string,
   enforceEligibility = true,
+  trace?: (stage: string) => void,
 ) {
+  trace?.("seller order and deployment binding");
   const row = await origin(db, id, a);
   const market = v.markets.find(
     (m) => m.ticket_deployment_uuid === row.ticket_deployment_uuid,
@@ -288,6 +291,7 @@ async function loadSeller(
     abi: policyAbi,
     blockNumber,
   } as const;
+  trace?.("pinned ticket, ownership, marketplace and policy reads");
   const [
     ticket,
     orderToken,
@@ -348,6 +352,7 @@ async function loadSeller(
     "Receipt outside verified deployment snapshot",
     503,
   );
+  trace?.("issuance receipt and canonical log");
   const canonical = await publicClient.getBlock({ blockNumber: issueBlock });
   requireIntent(
     receipt.status === "success" &&
@@ -383,6 +388,7 @@ async function loadSeller(
     "Resale schedule mismatch",
     503,
   );
+  trace?.("marketplace listing status and current snapshot");
   const latest = await publicClient.readContract({
     ...o,
     functionName: "getListing",
@@ -426,8 +432,9 @@ async function checkFresh(
   v: Registry,
   deadline: bigint,
   limit: bigint,
+  purpose: ResaleIntentPurpose = "standard",
 ) {
-  checkDeadline(deadline, await current(v), await dbClock(db), limit);
+  checkDeadline(deadline, await current(v), await dbClock(db), limit, purpose);
 }
 function response(
   c: SellerContext,
@@ -470,7 +477,7 @@ export async function inspectListingEligibility(
     let reason: string | null = null;
     try {
       checkListingTerms(c.state, 0n, c.state.resaleEnds);
-      deadlineFor(c.state.chainTime, c.state.dbTime, c.state.resaleEnds);
+      deadlineFor(c.state.chainTime, c.state.dbTime, c.state.resaleEnds, "listing");
     } catch (e) {
       if (!(e instanceof ResaleIntentError)) throw e;
       reason = e.message;
@@ -507,7 +514,7 @@ export async function prepareListingAuthorization(
     const price = BigInt(r.priceMinor),
       expiresAt = BigInt(r.expiresAt);
     checkListingTerms(c.state, price, expiresAt);
-    const deadline = deadlineFor(c.state.chainTime, c.state.dbTime, expiresAt);
+    const deadline = deadlineFor(c.state.chainTime, c.state.dbTime, expiresAt, "listing");
     const intent: ListIntent = {
       seller: a.address,
       tokenId: c.state.tokenId,
@@ -529,7 +536,7 @@ export async function prepareListingAuthorization(
       "Listing typed-data digest differs from deployed contract",
       503,
     );
-    await checkFresh(db, v, deadline, expiresAt);
+    await checkFresh(db, v, deadline, expiresAt, "listing");
     return {
       ...response(c, data),
       primaryOrderId: r.primaryOrderId,
@@ -552,8 +559,13 @@ export async function verifyPendingListingAuthorization(
   a: ResaleActor,
   raw: unknown,
   listingId: string,
+  selected: Registry,
+  trace?: (stage: string) => void,
 ) {
-  return verifyListing(pool, a, raw, parseIntent(uuidSchema, listingId));
+  // A worker must use its already verified, pinned registry. Rebuilding the
+  // registry here would both repeat the RPC work and race Arbitrum's next block.
+  requireIntent(selected, "Pending listing requires a verified worker registry", 503);
+  return verifyListing(pool, a, raw, parseIntent(uuidSchema, listingId), selected, trace);
 }
 
 async function verifyListing(
@@ -561,10 +573,14 @@ async function verifyListing(
   a: ResaleActor,
   raw: unknown,
   pendingId?: string,
+  selected?: Registry,
+  trace?: (stage: string) => void,
 ) {
+  trace?.("signed request validation and read-only authorization setup");
   const r = parseIntent(signedListSchema, raw);
   return readOnly(pool, a, async (db, v) => {
-    const c = await loadSeller(db, v, a, r.primaryOrderId);
+    const c = await loadSeller(db, v, a, r.primaryOrderId, true, trace);
+    trace?.("listing terms and pending database evidence");
     checkSubmittedBinding(c, r);
     const intent: ListIntent = {
       seller: a.address,
@@ -617,7 +633,9 @@ async function verifyListing(
       c.state.chainTime,
       c.state.dbTime,
       intent.expiresAt,
+      "listing",
     );
+    trace?.("seller signature and deployed digest");
     const data = listingTypedData(c.binding, intent);
     const { signature, digest } = await verifySellerSignature(
       data,
@@ -636,6 +654,7 @@ async function verifyListing(
       503,
     );
     // eth_call from the dedicated relayer, including Solidity's SignatureChecker.
+    trace?.("registerListing contract simulation");
     const simulation = await publicClient.simulateContract({
       ...c.o,
       functionName: "registerListing",
@@ -647,7 +666,8 @@ async function verifyListing(
       "Listing simulation digest mismatch",
       503,
     );
-    await checkFresh(db, v, intent.deadline, intent.expiresAt);
+    trace?.("deadline and final read-only snapshot checks");
+    await checkFresh(db, v, intent.deadline, intent.expiresAt, "listing");
     return {
       ...response(c, data),
       primaryOrderId: c.row.id,
@@ -661,7 +681,7 @@ async function verifyListing(
       // Persist digest as resale_listings.listing_hash. This is the contract listing ID.
       call: listingCall(c.binding, intent, signature),
     };
-  });
+  }, selected);
 }
 
 interface CancelRow {

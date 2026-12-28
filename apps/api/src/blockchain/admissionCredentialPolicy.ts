@@ -14,7 +14,7 @@ import {
 } from "viem";
 import type { Address, Hex } from "viem";
 import { StaffError, demand, uuidSchema, equal } from "./venueStaffPolicy.js";
-export const CHALLENGE_SECONDS = 90n;
+export const CHALLENGE_SECONDS = 120n;
 export const MAX_CREDENTIAL_SECONDS = 120n;
 export const challengeSchema = z
   .string()

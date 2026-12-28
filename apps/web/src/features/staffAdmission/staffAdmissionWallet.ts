@@ -1,3 +1,5 @@
+import { CHAIN_ID } from "../../config/network";
+import { selectedWalletFees } from "../../config/walletSafety";
 import { assertConnected } from "../venueStaff/staffWallet";
 import { requirePass } from "../admissionPass/admissionPassPolicy";
 import { hash, type VerifiedEntry } from "./staffAdmissionPolicy";
@@ -11,6 +13,7 @@ export async function prepareWalletTransaction(
   entry: VerifiedEntry,
 ) {
   await assertConnected(raw, wallet);
+  requirePass(entry.from.toLowerCase() === wallet.toLowerCase(), "Admission wallet mismatch");
   const provider = raw as Provider;
   const tx = {
     from: entry.from,
@@ -29,10 +32,11 @@ export async function prepareWalletTransaction(
   const gas = (BigInt(estimate) * 12n) / 10n + 1000n;
   requirePass(
     BigInt(estimate) > 0n && gas <= GAS_CAP,
-    "Admission gas estimate exceeds the local transaction cap",
+    "Admission gas estimate exceeds the transaction gas cap",
   );
+  const fees = await selectedWalletFees(provider, wallet, gas);
   await assertConnected(provider, wallet);
-  return { provider, tx: { ...tx, gas: `0x${gas.toString(16)}` } };
+  return { provider, tx: { ...tx, gas: `0x${gas.toString(16)}`, ...(fees.gasPrice === undefined ? {} : { gasPrice: `0x${fees.gasPrice.toString(16)}`, chainId: `0x${CHAIN_ID.toString(16)}` }) } };
 }
 export async function sendEntry(
   prepared: Awaited<ReturnType<typeof prepareWalletTransaction>>,

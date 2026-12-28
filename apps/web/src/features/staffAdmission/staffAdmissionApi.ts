@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../../config/network";
 import type { Session } from "../checkout/checkoutApi";
 import { requirePass, same } from "../admissionPass/admissionPassPolicy";
 import type { AdmissionPacket } from "../admissionPass/admissionPassPolicy";
@@ -17,11 +18,11 @@ export async function matchingStaffSession(
   const { user } = (await response.json()) as { user: Session | null };
   requirePass(
     user &&
-      chainId === 31337 &&
-      user.chainId === 31337 &&
+      chainId === CHAIN_ID &&
+      user.chainId === CHAIN_ID &&
       same(user.address, address) &&
       user.roles.includes("VENUE_STAFF"),
-    "Sign in as the connected local venue staff wallet",
+    "Sign in as the connected venue staff wallet on the selected network",
   );
   return user;
 }

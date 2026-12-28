@@ -1,6 +1,6 @@
 /**
- * Local-only ProleTicket mobile demo gateway. No third-party deps.
- * Static production build + same-origin API + strictly allowlisted signed RPC.
+ * LAN-only ProleTicket mobile demo gateway. No third-party deps.
+ * Static production build + same-origin API; filtered Hardhat RPC only in local mode.
  * NEVER expose Hardhat itself or use real funds/keys with this gateway.
  */
 import https from "node:https";
@@ -10,6 +10,7 @@ import { createReadStream } from "node:fs";
 import { resolve, extname, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isIP } from "node:net";
+import { lookup } from "node:dns/promises";
 
 const ALLOWED_RPC = new Set([
   "web3_clientVersion",
@@ -75,11 +76,15 @@ export function validateRpcPayload(payload) {
     return true;
   });
 }
-export function validateGatewayOrigin(raw, bind) {
+export function validateGatewayOrigin(raw, bind, lanHost) {
   const u = new URL(raw);
+  const allowedHost = lanHost === undefined
+    ? isPrivateIPv4(u.hostname)
+    : /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.duckdns\.org$/.test(lanHost)
+      && u.hostname === lanHost;
   if (
     u.protocol !== "https:" ||
-    !isPrivateIPv4(u.hostname) ||
+    !allowedHost ||
     u.username ||
     u.password ||
     u.pathname !== "/" ||
@@ -153,7 +158,7 @@ function cleanHeaders(headers) {
     Object.entries(headers).filter(([k]) => !hop.has(k) && !dynamic.has(k)),
   );
 }
-function apiProxy(req, res, origin) {
+function apiProxy(req, res, origin, apiPort) {
   if (
     !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
     req.headers.origin !== origin.origin
@@ -162,14 +167,26 @@ function apiProxy(req, res, origin) {
   const upstream = http.request(
     {
       hostname: "127.0.0.1",
-      port: 3001,
+      port: apiPort,
       method: req.method,
       path: req.url,
       headers: { ...cleanHeaders(req.headers), host: origin.host },
       timeout: 60000,
     },
     (response) => {
-      res.writeHead(response.statusCode ?? 502, cleanHeaders(response.headers));
+  const path = new URL(req.url, origin).pathname;
+
+  if (path.startsWith("/api/auth/")) {
+    console.log("[Mobile auth]", {
+      method: req.method,
+      path,
+      status: response.statusCode,
+      hasCookie: Boolean(req.headers.cookie),
+      setsCookie: Boolean(response.headers["set-cookie"]),
+    });
+  }
+
+  res.writeHead(response.statusCode ?? 502, cleanHeaders(response.headers));
       response.pipe(res);
     },
   );
@@ -198,10 +215,31 @@ const createRateLimiter = () => {
     return ++value.count <= 600;
   };
 };
+// Only these two fixed API ports are supported; user input cannot select an
+// arbitrary upstream. Testnet requires a separate, explicitly selected build.
+export function gatewayProfile(env = process.env) {
+  const mode = env.MOBILE_NETWORK ?? "local";
+  if (mode === "local") return { mode, apiPort: 3001, localRpc: true, dist: env.MOBILE_DIST ?? "apps/web/dist" };
+  if (mode === "arbitrum-sepolia") {
+    if (!env.MOBILE_DIST?.trim()) throw new Error("Testnet requires an explicit Arbitrum Sepolia mobile dist");
+    return { mode, apiPort: 3002, localRpc: false, dist: env.MOBILE_DIST };
+  }
+  throw new Error("Unknown mobile gateway network");
+}
 export async function startGateway(env = process.env) {
+  const profile = gatewayProfile(env);
   const bind = env.MOBILE_BIND ?? "127.0.0.1";
-  const origin = validateGatewayOrigin(env.MOBILE_ORIGIN ?? "", bind);
-  const root = await realpath(resolve(env.MOBILE_DIST ?? "apps/web/dist"));
+  const lanHost = profile.mode === "arbitrum-sepolia" ? env.MOBILE_LAN_HOST : undefined;
+  const origin = validateGatewayOrigin(env.MOBILE_ORIGIN ?? "", bind, lanHost);
+  if (lanHost !== undefined) {
+    const expected = env.MOBILE_LAN_IP ?? "";
+    if (!isPrivateIPv4(expected))
+      throw new Error("DuckDNS requires an explicit private MOBILE_LAN_IP");
+    const records = await lookup(lanHost, { all: true });
+    if (!records.length || records.some(r => r.family !== 4 || r.address !== expected))
+      throw new Error("DuckDNS must resolve only to the configured private LAN IP");
+  }
+  const root = await realpath(resolve(profile.dist));
   await stat(resolve(root, "index.html"));
   const [key, cert] = await Promise.all([
     readFile(env.MOBILE_TLS_KEY),
@@ -227,7 +265,9 @@ export async function startGateway(env = process.env) {
         return reply(res, 403, { error: "Invalid gateway host" });
       try {
         const path = decodeURIComponent(new URL(req.url, origin).pathname);
-        if (path.startsWith("/api/")) return apiProxy(req, res, origin);
+        if (path.startsWith("/api/")) return apiProxy(req, res, origin, profile.apiPort);
+        if (!profile.localRpc && (path === "/rpc" || path.startsWith("/rpc/")))
+          return reply(res, 404, { error: "Local RPC disabled for Arbitrum Sepolia" });
         if (path === "/rpc") {
           if (
             req.method !== "POST" ||
@@ -316,7 +356,7 @@ if (
   try {
     await startGateway();
     console.log(
-      "Local mobile HTTPS gateway ready. Use the configured private origin.",
+      `Mobile HTTPS gateway ready (${gatewayProfile().mode}). Use the configured private origin.`,
     );
   } catch {
     console.error(

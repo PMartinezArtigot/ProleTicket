@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../../config/network";
 import { getAddress, hashTypedData, zeroAddress, zeroHash } from "viem";
 import type { Address, Hex } from "viem";
 import type { Ticket } from "../tickets/ticketsApi";
@@ -53,7 +54,7 @@ function hash(v: unknown): Hex {
 }
 export function signature65(v: unknown): Hex {
   requirePass(typeof v === "string" && /^0x[0-9a-f]{130}$/i.test(v),
-    "Unsupported wallet signature; use the connected local EOA wallet");
+    "Unsupported wallet signature; use the connected EOA wallet");
   return v.toLowerCase() as Hex;
 }
 function address(v: unknown): Address {
@@ -99,7 +100,7 @@ export function validatePrepared(raw: unknown, t: AdmissionTicket, staff: StaffC
     "Prepared credential does not match your selected ticket or staff challenge");
   const typed = record(p.typedData, ["domain", "types", "primaryType", "message"]);
   const d = record(typed.domain, ["name", "version", "chainId", "verifyingContract"]);
-  requirePass(d.name === "ProleTicket Admission" && d.version === "1" && d.chainId === 31337 &&
+  requirePass(d.name === "ProleTicket Admission" && d.version === "1" && d.chainId === CHAIN_ID &&
     typed.primaryType === "AdmissionCredential");
   const types = record(typed.types, ["AdmissionCredential"]);
   requirePass(Array.isArray(types.AdmissionCredential) && types.AdmissionCredential.length === admissionTypes.AdmissionCredential.length);
@@ -108,7 +109,7 @@ export function validatePrepared(raw: unknown, t: AdmissionTicket, staff: StaffC
     requirePass(actual.name === f.name && actual.type === f.type);
   });
   const m = record(typed.message, admissionTypes.AdmissionCredential.map(f => f.name));
-  const domain = { name: "ProleTicket Admission", version: "1", chainId: 31337, verifyingContract: address(d.verifyingContract) } as const;
+  const domain = { name: "ProleTicket Admission", version: "1", chainId: CHAIN_ID, verifyingContract: address(d.verifyingContract) } as const;
   const message = {
     deploymentKey: hash(m.deploymentKey), ticket: address(m.ticket),
     eventId: uint(m.eventId), tokenId: uint(m.tokenId), holder: address(m.holder), scanner: address(m.scanner),
@@ -119,7 +120,7 @@ export function validatePrepared(raw: unknown, t: AdmissionTicket, staff: StaffC
     same(message.holder, wallet) && message.challenge === staff.challenge && message.benefitBit === BigInt(staff.envelope?.benefitBit ?? 0) &&
     message.issuedAt > 0n && message.issuedAt >= uint(t.admissionStartsAt) &&
     message.deadline <= uint(t.admissionEndsAt) && message.deadline > message.issuedAt &&
-    message.deadline - message.issuedAt <= 90n, "Prepared admission scope or time window is invalid");
+    message.deadline - message.issuedAt <= 120n, "Prepared admission scope or time window is invalid");
   if (message.benefitBit !== 0n) {
     requirePass(t.state === "REDEEMED" && t.redeemed && t.eventStatus === "PUBLISHED" &&
       eligibleBenefit(Number(message.benefitBit), t.benefitsMask ?? 0, t.consumedBenefitsMask ?? 0),

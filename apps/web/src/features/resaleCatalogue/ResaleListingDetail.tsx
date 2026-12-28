@@ -106,7 +106,7 @@ function Detail({ id }: { id: string }) {
                     Continue to checkout
                   </button>
                   <p className="ptrc-muted">
-                    Checkout is available only in the local mock environment.
+                    Checkout is available only with simulated payments.
                   </p>
                 </>
               )}

@@ -1,3 +1,5 @@
+import { CHAIN_ID, frontendNetwork } from "../../config/network";
+import { selectedWalletFees } from "../../config/walletSafety";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useAccount, usePublicClient, useSendTransaction } from "wagmi";
@@ -21,7 +23,7 @@ function errorMessage(e: unknown) {
 }
 function StaffPanel(event: StaffEvent) {
   const { connector } = useAccount();
-  const client = usePublicClient({ chainId: 31337 });
+  const client = usePublicClient({ chainId: CHAIN_ID });
   const { sendTransactionAsync } = useSendTransaction();
   const [page, setPage] = useState<StaffPage | null>(null),
     [offset, setOffset] = useState(0);
@@ -123,7 +125,7 @@ function StaffPanel(event: StaffEvent) {
     const prepared = await prepareStaff(event, change);
     const tx = checkPrepared(event, change, prepared);
     await checkWallet();
-    if (!client || client.chain?.id !== 31337) throw new Error("Hardhat blockchain client unavailable");
+    if (!client || client.chain?.id !== CHAIN_ID) throw new Error("Selected blockchain client unavailable");
     if (
       !window.confirm(
         (change.approved ? "Grant" : "Revoke") +
@@ -137,11 +139,12 @@ function StaffPanel(event: StaffEvent) {
       return;
     const estimate = await client.estimateGas({ account: tx.account, to: tx.to, data: tx.data, value: 0n });
     const gas = (estimate * 120n + 99n) / 100n;
-    if (gas > 16_777_216n) throw new Error("Estimated gas exceeds the local transaction cap");
+    if (gas > 16_777_216n) throw new Error("Estimated gas exceeds the transaction gas cap");
+    const fees = await selectedWalletFees(await connector?.getProvider(), event.address, gas);
     await checkWallet();
     if (readGuard()) throw new Error("Another permission submission is unresolved");
     saveGuard({ ...change, hash: null });
-    const submitted = await sendTransactionAsync({ ...tx, gas });
+    const submitted = await sendTransactionAsync({ ...tx, connector, gas, ...fees });
     if (active.current) setNotice("Submitted " + submitted + ". Preserve this hash for verification.");
     try {
       saveGuard({ ...change, hash: submitted });
@@ -149,8 +152,8 @@ function StaffPanel(event: StaffEvent) {
       throw new Error("Transaction submitted; preserve hash " + submitted);
     }
     if (!active.current) return;
-    const receipt = await client.waitForTransactionReceipt({ hash: submitted, timeout: 30000 });
-    if (receipt.status !== "success")
+    const receipt = await client.waitForTransactionReceipt({ hash: submitted, timeout: frontendNetwork.testnet ? 180000 : 30000, checkReplacement: false });
+    if (receipt.transactionHash.toLowerCase() !== submitted.toLowerCase() || receipt.status !== "success")
       throw new Error("Transaction reverted; inspect the receipt before clearing the submission guard");
     await reconcile(change, submitted);
   }
@@ -328,8 +331,8 @@ export default function VenueStaffPanel(props: StaffEvent) {
   const account = useAccount();
   if (
     !account.isConnected ||
-    account.chainId !== 31337 ||
-    props.chainId !== 31337 ||
+    account.chainId !== CHAIN_ID ||
+    props.chainId !== CHAIN_ID ||
     account.address?.toLowerCase() !== props.address.toLowerCase()
   )
     return null;

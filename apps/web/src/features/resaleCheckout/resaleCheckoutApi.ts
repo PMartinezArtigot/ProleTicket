@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../../config/network";
 import type { Session } from "../checkout/checkoutApi";
 export type Quote = {
   id: string;
@@ -47,8 +48,8 @@ export function matchingSession(
   chainId: number | undefined,
 ) {
   return (
-    chainId === 31337 &&
-    u.chainId === 31337 &&
+    chainId === CHAIN_ID &&
+    u.chainId === CHAIN_ID &&
     u.roles.includes("CUSTOMER") &&
     u.address.toLowerCase() === address.toLowerCase()
   );
@@ -73,7 +74,7 @@ export async function customer(address: string, chainId: number | undefined) {
   const { user } = await json<{ user: Session }>("/api/auth/me");
   if (!user || !matchingSession(user, address, chainId))
     throw new Error(
-      "Sign in as the connected Hardhat customer in My workspace.",
+      "Sign in as the connected customer on the selected network in My workspace.",
     );
   return user;
 }

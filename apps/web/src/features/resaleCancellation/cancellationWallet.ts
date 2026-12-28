@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../../config/network";
 import {
   getAddress,
   hashTypedData,
@@ -111,7 +112,7 @@ export function cancellationWalletData(
     domain: {
       name: "ProleTicket Resale",
       version: "1",
-      chainId: 31337,
+      chainId: CHAIN_ID,
       verifyingContract: market,
     },
     primaryType: "CancelListing" as const,

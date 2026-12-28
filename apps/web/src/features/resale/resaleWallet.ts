@@ -1,8 +1,9 @@
+import { CHAIN_ID } from "../../config/network";
 import { getAddress, hashTypedData, recoverTypedDataAddress, zeroAddress, zeroHash } from "viem";
 import type { Address, Hex } from "viem";
 import type { Eligibility, ListingTerms, PreparedListing, TicketReference } from "./resaleApi";
 
-const chainId = 31337;
+const chainId = CHAIN_ID;
 const equal = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 function ensure(ok: unknown, message: string): asserts ok {
   if (!ok) throw new Error(message);
@@ -109,7 +110,7 @@ export function listingWalletData(
       expiry <= num(e.resaleEndsAt) &&
       deadline <= expiry &&
       deadline > now &&
-      deadline <= now + 120n,
+      deadline <= now + (chainId === 421614 ? 600n : 120n),
     "Listing authorization is expired or invalid",
   );
   const marketplace = address(e.marketplaceAddress),

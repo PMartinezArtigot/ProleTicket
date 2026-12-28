@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../config/network";
 import { useOrganizerWorkspace } from "../features/organizer/useOrganizerWorkspace";
 import type { Props } from "../features/organizer/organizerModel";
 import { EventForm } from "../features/organizer/EventForms";
@@ -11,7 +12,7 @@ export default function OrganizerPanelV2(props: Props) {
     return (
       <section>
         <h2>Organizer dashboard v2</h2>
-        <p>Connect the authenticated Hardhat wallet (31337) and sign in again if required.</p>
+        <p>Connect the authenticated wallet on chain {CHAIN_ID} and sign in again if required.</p>
       </section>
     );
   return (

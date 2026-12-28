@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../../config/network";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAccount } from "wagmi";
@@ -46,12 +47,12 @@ function Checkout({ address, chainId }: { address: string; chainId: number | und
     const { user } = await api<{ user: Session }>("/api/auth/me");
     if (
       !address ||
-      chainId !== 31337 ||
-      user.chainId !== 31337 ||
+      chainId !== CHAIN_ID ||
+      user.chainId !== CHAIN_ID ||
       user.address.toLowerCase() !== address.toLowerCase() ||
       !user.roles.includes("CUSTOMER")
     )
-      throw new Error("Sign in as the connected Hardhat customer in My workspace");
+      throw new Error("Sign in as the connected customer on the selected network in My workspace");
     return user;
   }
   async function run(fn: () => Promise<void>) {
@@ -150,8 +151,8 @@ function Checkout({ address, chainId }: { address: string; chainId: number | und
           details or funds.
         </p>
       </header>
-      {(!address || chainId !== 31337) && (
-        <p role="alert">Connect your Hardhat test wallet and sign in through My workspace.</p>
+      {(!address || chainId !== CHAIN_ID) && (
+        <p role="alert">Connect your test wallet on the selected network and sign in through My workspace.</p>
       )}
       {error && (
         <p role="alert" className="pt-check-error">
@@ -178,7 +179,7 @@ function Checkout({ address, chainId }: { address: string; chainId: number | und
                 One ticket · {seatId ? "Assigned seat" : "General admission"}. The server verifies inventory
                 before creating a hold.
               </p>
-              <button disabled={busy || !address || chainId !== 31337} onClick={reserve}>
+              <button disabled={busy || !address || chainId !== CHAIN_ID} onClick={reserve}>
                 Reserve ticket for up to 5 minutes
               </button>
             </>
@@ -307,7 +308,7 @@ function Checkout({ address, chainId }: { address: string; chainId: number | und
               <p>
                 {current.issuance.status === "SIGNED"
                   ? "Signed transaction prepared; receipt not yet verified."
-                  : "Recorded local-chain evidence. Current ownership and deployment validity will be checked in My Tickets."}
+                  : "Recorded blockchain evidence. Current ownership and deployment validity will be checked in My Tickets."}
               </p>
             </section>
           )}

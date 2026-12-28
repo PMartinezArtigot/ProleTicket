@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../../config/network";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAccount } from "wagmi";
@@ -314,11 +315,11 @@ function Checkout({
 export default function ResaleCheckoutPage() {
   const { listingId } = useParams(),
     { address, chainId, connector } = useAccount();
-  if (!listingId || !address || chainId !== 31337 || !connector)
+  if (!listingId || !address || chainId !== CHAIN_ID || !connector)
     return (
       <main className="ptrb">
         <h1>Resale checkout</h1>
-        <p>Connect your Hardhat wallet and sign in as a customer.</p>
+        <p>Connect your wallet on the selected network and sign in as a customer.</p>
         <Link to="/workspace">My workspace</Link> ·{" "}
         <Link to="/resale">Resale listings</Link>
       </main>

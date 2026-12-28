@@ -25,3 +25,5 @@ dist-ssr
 
 deployments/local/*.json
 deployments/local/*.tmp
+# Separate testnet frontend build
+dist-arbitrum-sepolia/

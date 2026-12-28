@@ -8,7 +8,10 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "tsx --tsconfig tsconfig.app.json --test tests/*.test.ts"
+    "test": "tsx --tsconfig tsconfig.app.json --test tests/*.test.ts",
+    "dev:arbitrum-sepolia": "vite --mode arbitrum-sepolia",
+    "build:arbitrum-sepolia": "tsc -b && vite build --mode arbitrum-sepolia",
+    "preview:arbitrum-sepolia": "vite preview --mode arbitrum-sepolia"
   },
   "dependencies": {
     "@paulmillr/qr": "0.2.1",

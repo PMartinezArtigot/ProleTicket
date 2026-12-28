@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Pool } from "pg";
 import {
   encodeAbiParameters,
   encodeEventTopics,
@@ -35,6 +36,7 @@ import type {
   SignedListingEvidence,
 } from "../src/blockchain/resaleListingPolicy.js";
 import { listingConfig } from "../src/blockchain/resaleListingRelayer.js";
+import { verifyPendingListingAuthorization } from "../src/services/resaleAuthorization.js";
 
 const seller = privateKeyToAccount(generatePrivateKey());
 // Standard public Hardhat test fixture only, never a production wallet.
@@ -270,4 +272,65 @@ test("verified revert records gas without a success log", () => {
   assert.throws(() =>
     checkListingReceipt(e, a, tx, { ...r, status: "reverted" }, blockHash, 23n),
   );
+});
+
+
+test("internal listing authorization requires a worker-supplied verified registry", async () => {
+  // No real DB, RPC or wallet access should occur before rejecting this request.
+  await assert.rejects(verifyPendingListingAuthorization(
+    {} as Pool,
+    {
+      userId: "10000000-0000-4000-8000-000000000001",
+      address: seller.address, chainId: 31337, roles: ["CUSTOMER"],
+    },
+    {},
+    "10000000-0000-4000-8000-000000000002",
+    undefined as never,
+  ), /requires a verified worker registry/);
+});
+
+test("pending authorization forwards the supplied registry rather than fetching a new snapshot", async () => {
+  // Stop before any on-chain reads by throwing from the worker registry itself.
+  // The fake SQL connection only supplies the active actor and its order.
+  const actor = {
+    userId: "10000000-0000-4000-8000-000000000001",
+    address: seller.address, chainId: 31337, roles: ["CUSTOMER"],
+  };
+  const reachedSelected = new Error("Supplied worker registry reached seller context");
+  const selected = {
+    get markets() { throw reachedSelected; },
+  } as never;
+  const statements: string[] = [];
+  let released = false;
+  const db = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes("resale_active_customer")) return { rows: [{ active: true }] };
+      if (sql.includes("FROM primary_orders o")) return {
+        rows: [{ current_user: actor.userId, current_wallet: actor.address }],
+      };
+      return { rows: [] };
+    },
+    release: () => { released = true; },
+  };
+  const pool = { query: db.query, connect: async () => db } as unknown as Pool;
+  const priorNode = process.env.NODE_ENV, priorMock = process.env.MOCK_PAYMENTS_ONLY;
+  process.env.NODE_ENV = "development";
+  process.env.MOCK_PAYMENTS_ONLY = "true";
+  try {
+    await assert.rejects(verifyPendingListingAuthorization(pool, actor, {
+      primaryOrderId: "10000000-0000-4000-8000-000000000003",
+      marketplaceId: "10000000-0000-4000-8000-000000000004",
+      deploymentKey: b.deploymentKey, priceMinor: i.priceMinor.toString(),
+      expiresAt: i.expiresAt.toString(), nonce: i.nonce.toString(),
+      deadline: i.deadline.toString(), signature: e.signature,
+    }, "10000000-0000-4000-8000-000000000002", selected),
+    (error: unknown) => error === reachedSelected);
+    assert(statements.some(sql => sql.includes("FROM primary_orders o")));
+    assert(statements.includes("ROLLBACK"));
+    assert(released);
+  } finally {
+    if (priorNode === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = priorNode;
+    if (priorMock === undefined) delete process.env.MOCK_PAYMENTS_ONLY; else process.env.MOCK_PAYMENTS_ONLY = priorMock;
+  }
 });

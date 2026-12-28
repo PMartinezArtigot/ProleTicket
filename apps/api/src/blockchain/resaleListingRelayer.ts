@@ -1,7 +1,8 @@
 import { getOperationalGasPrice, estimateOperationalGas } from "./gasPricing.js";
 import { sendSignedTransaction } from "./broadcast.js";
-import { CHAIN_ID, isWorkerEnvironment, requireBroadcast, network } from "./network.js";
+import { CHAIN_ID, isWorkerEnvironment, requireBroadcast, network, safeNetworkError } from "./network.js";
 import { currentSnapshot } from "./client.js";
+import { describeListingPreflightError } from "./resaleListingDiagnostics.js";
 import type { Pool, PoolClient } from "pg";
 import { keccak256, TransactionReceiptNotFoundError } from "viem";
 import type { Address, Hex, TransactionSerializedLegacy } from "viem";
@@ -177,10 +178,13 @@ async function prepare(
   account: Account,
   rate: bigint,
   id: string,
+  trace: (stage: string) => void,
 ) {
+  trace("pending listing and marketplace binding");
   const l = await load(db, id),
     m = marketFor(v, l),
     e = evidence(l, m);
+  trace("original authorization block canonicality");
   await originalBlock(v, l, m);
   const proof = await verifyPendingListingAuthorization(
     pool,
@@ -201,7 +205,10 @@ async function prepare(
       signature: l.signature,
     },
     id,
+    v,
+    trace,
   );
+  trace("authorization evidence and snapshot equality");
   requireListing(
     equalHex(proof.digest, l.listing_hash) &&
       proof.tokenId === l.token_id &&
@@ -211,6 +218,7 @@ async function prepare(
     "Pending authorization evidence changed",
   );
   const call = proof.call;
+  trace("relayer nonce, gas estimate, gas price and balance");
   const [nonces, estimate, gasPrice, balance] = await Promise.all([
     noncePair(account),
     estimateOperationalGas({
@@ -231,6 +239,7 @@ async function prepare(
       (!network.testnet || gas * gasPrice <= 20_000_000_000_000_000n) && balance >= gas * gasPrice,
     "Relayer nonce or gas funding unavailable",
   );
+  trace("locked database preconditions");
   await db.query("BEGIN");
   try {
     await db.query("SET LOCAL lock_timeout='5s'");
@@ -245,7 +254,9 @@ async function prepare(
       ).rowCount,
       "Relayer attempt or nonce already recorded",
     );
+    trace("final canonical snapshot");
     await current(v);
+    trace("transaction signing and signed evidence validation");
     const raw = await account.signTransaction({
       type: "legacy",
       chainId: CHAIN_ID,
@@ -265,6 +276,7 @@ async function prepare(
       gas_price_wei: String(gasPrice),
     };
     await listingTransaction(e, a);
+    trace("durable attempt insert and commit");
     await db.query(
       `INSERT INTO resale_transaction_attempts(listing_uuid,deployment_id,operation,signer,nonce,transaction_hash,signed_transaction,gas_limit,gas_price_wei,eth_eur_minor)
       VALUES($1,$2,'LIST',$3,$4,$5,$6,$7,$8,$9)`,
@@ -449,13 +461,21 @@ export async function listingCycle(
     [ids],
   );
   for (const { id } of jobs.rows) {
+    let stage = "listing preparation";
     try {
-      await prepare(pool, db, v, config.account, config.rate, id);
+      await prepare(pool, db, v, config.account, config.rate, id, next => { stage = next; });
       return;
-    } catch {
+    } catch (error) {
       console.error(
         `[Resale listing] ${id}: preflight deferred; check authorization, registry, nonce and funding`,
       );
+      if (network.testnet) {
+        const reason = safeNetworkError(error);
+        console.error("[Resale listing] Preflight stage:", stage);
+        console.error("[Resale listing] Preflight cause:", describeListingPreflightError(error));
+        if (/rate limit|timed out/.test(reason)) throw error;
+        console.error("[Resale listing] Preflight:", reason);
+      }
       // A lost commit response or DB error must not lead to another signature in this cycle.
       return;
     }

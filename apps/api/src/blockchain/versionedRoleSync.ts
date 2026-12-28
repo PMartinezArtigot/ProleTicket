@@ -5,7 +5,7 @@ import pg from "pg";
 import type { PoolClient } from "pg";
 import { getAddress } from "viem";
 import type { Hex } from "viem";
-import { setTimeout as sleep } from "node:timers/promises";
+import { WorkerPacing, pauseWorker } from "./workerPacing.js";
 import { pathToFileURL } from "node:url";
 import { verifyVersions, readRegistered, assertVersionSnapshots } from "./deploymentRegistry.js";
 import type { RegisteredDeployment, VerifiedVersions } from "./deploymentRegistry.js";
@@ -91,6 +91,7 @@ async function recoverAttempts(db: PoolClient, current: CurrentRegistry): Promis
       await recordUnknown(db,attempt.id,error);
       console.error(`[Versioned role sync] Unresolved attempt ${attempt.id}: ${errorDetail(error)}`);
       blocked = true;
+      if (network.testnet) throw error; // Avoid further RPC requests; unresolved evidence still blocks writes.
     }
   }
   if (blocked) throw new Error("Unresolved role transaction evidence; new submissions blocked");
@@ -152,7 +153,7 @@ async function processJob(db: PoolClient, current: CurrentRegistry, job: Job): P
     }
     await retryJob(db,job,error);
     console.error(`[Versioned role sync] ${job.wallet_address}/${job.deployment_uuid}: ${errorDetail(error)}`);
-    if (unresolved) throw error; // Shared signer: stop new writes until reconciled.
+    if (unresolved || (network.testnet && /rate limit|timed out/.test(errorDetail(error)))) throw error; // Stop new writes until recovery or cooldown.
   }
 }
 async function cycle(db: PoolClient, stopping: () => boolean): Promise<void> {
@@ -183,7 +184,9 @@ async function main(): Promise<void> {
   const pool = new Pool({max:2});
   pool.on("error", error => console.error("[Versioned role sync] Idle database connection:",error.message));
   let stopping = false;
-  const stop = () => { stopping = true; };
+  const shutdown = new AbortController();
+  const pacing = new WorkerPacing(network.testnet, POLL_MS, 30_000);
+  const stop = () => { stopping = true; shutdown.abort(); };
   process.on("SIGINT",stop); process.on("SIGTERM",stop);
   let db: PoolClient | undefined;
   let locked = false;
@@ -196,14 +199,19 @@ async function main(): Promise<void> {
     const result = await db.query<{database:string;locked:boolean}>("SELECT current_database() AS database, pg_try_advisory_lock(604218,2) AS locked");
     locked = result.rows[0].locked;
     if (result.rows[0].database !== network.database || !locked) throw new Error("Wrong database or another role synchronization worker is active");
-    const connectionLost = () => { stopping = true; discard = true; };
+    const connectionLost = () => { discard = true; stop(); };
     db.on("error",connectionLost);
     console.log("[Versioned role sync] Selected-network deployment-specific worker started");
     try {
       while (!stopping) {
+        let failed = false;
         try { await cycle(db,()=>stopping); }
-        catch (error) { console.error(`[Versioned role sync] Cycle deferred: ${errorDetail(error)}`); }
-        if (!stopping) await sleep(POLL_MS);
+        catch (error) { failed = true; console.error(`[Versioned role sync] Cycle deferred: ${errorDetail(error)}`); }
+        if (!stopping) {
+          const delay = pacing.nextDelay(failed);
+          if (failed && network.testnet) console.log(`[Versioned role sync] Cooldown: ${Math.ceil(delay/1000)} seconds`);
+          await pauseWorker(delay, shutdown.signal);
+        }
       }
     } finally { db.removeListener("error",connectionLost); }
   } finally {

@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../../config/network";
 import type { StaffEvent } from "../venueStaff/staffApi";
 
 const counts = [
@@ -35,8 +36,8 @@ export function validateReport(event: StaffEvent, value: unknown): EventReport {
     r.eventUuid !== event.eventUuid ||
     r.managerDeploymentUuid !== event.managerDeploymentUuid ||
     r.eventId !== event.eventId ||
-    r.chainId !== 31337 ||
-    event.chainId !== 31337 ||
+    r.chainId !== CHAIN_ID ||
+    event.chainId !== CHAIN_ID ||
     !same(r.manager, event.manager) ||
     r.userId !== event.userId ||
     !same(r.address, event.address)

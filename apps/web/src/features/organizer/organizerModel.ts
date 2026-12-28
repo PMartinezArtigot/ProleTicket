@@ -1,3 +1,4 @@
+import { frontendNetwork } from "../../config/network";
 import type { Address, Hex } from "viem";
 export interface Props {
   userId: string;
@@ -153,7 +154,7 @@ export function seatsFromText(s: string) {
     });
 }
 export const guardKey = (p: Props, e: EventRow, kind: Kind, target: string) =>
-  `pt:v2:${p.userId}:${p.address.toLowerCase()}:${e.deployment_uuid}:${e.id}:${kind}:${target}`;
+  `pt:v2:${frontendNetwork.testnet ? frontendNetwork.chainId + ":" : ""}${p.userId}:${p.address.toLowerCase()}:${e.deployment_uuid}:${e.id}:${kind}:${target}`;
 export function stored(key: string) {
   try {
     return localStorage.getItem(key) ?? "";
@@ -166,6 +167,6 @@ export function setStored(key: string, val: string) {
   else localStorage.removeItem(key);
 }
 export function verifyIdentity(d: Identity, p: Props) {
-  if (d.userId !== p.userId || !same(d.address, p.address) || d.chainId !== p.chainId)
+  if (p.chainId !== frontendNetwork.chainId || d.userId !== p.userId || !same(d.address, p.address) || d.chainId !== p.chainId)
     throw new Error("Session changed; sign in again");
 }

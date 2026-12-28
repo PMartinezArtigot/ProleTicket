@@ -1,3 +1,4 @@
+import { frontendNetwork } from "../../config/network";
 import { Link, useLocation } from "react-router-dom";
 
 const navigation = [
@@ -26,7 +27,7 @@ export default function SiteHeader() {
           </span>
         </Link>
         <span className="pt-environment">
-          <span aria-hidden="true" /> Test network prototype
+          <span aria-hidden="true" /> {frontendNetwork.label} · {frontendNetwork.chainId}
         </span>
       </div>
       <nav className="pt-site-nav" aria-label="Main navigation">

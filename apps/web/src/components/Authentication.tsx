@@ -1,3 +1,6 @@
+import { CHAIN_ID } from "../config/network";
+import { checkSiweChallenge } from "../config/siwePolicy";
+import { assertSelectedWallet } from "../config/walletSafety";
 import { useEffect, useState } from "react";
 import { useAccount, useSignMessage } from "wagmi";
 
@@ -22,6 +25,7 @@ async function request<T>(path: string, body: object): Promise<T> {
       "Content-Type": "application/json",
     },
     credentials: "same-origin",
+    cache: "no-store",
     body: JSON.stringify(body),
   });
 
@@ -60,7 +64,7 @@ async function getCurrentUser(signal?: AbortSignal): Promise<AuthenticatedUser |
 }
 
 export default function Authentication() {
-  const { address, chainId, isConnected } = useAccount();
+  const { address, chainId, isConnected, connector } = useAccount();
 
   const { signMessageAsync } = useSignMessage();
 
@@ -71,12 +75,13 @@ export default function Authentication() {
   const [error, setError] = useState("");
 
   // Only accept supported development networks.
-  const supportedChain = chainId === 31337 || chainId === 421614;
+  const supportedChain = chainId === CHAIN_ID;
 
   // Verify that the connected wallet matches
   // the authenticated session.
   const matchingWallet =
     isConnected &&
+    supportedChain &&
     user !== null &&
     address !== undefined &&
     address.toLowerCase() === user.address.toLowerCase() &&
@@ -108,7 +113,7 @@ export default function Authentication() {
 
   // Authenticate using Sign-In with Ethereum.
   async function signIn() {
-    if (!isConnected || !address || !supportedChain || busy) {
+    if (!isConnected || !address || !connector || !supportedChain || busy) {
       return;
     }
 
@@ -116,23 +121,31 @@ export default function Authentication() {
     setError("");
 
     try {
+      const provider = await connector.getProvider();
+      await assertSelectedWallet(provider, address);
       // Request a single-use SIWE challenge.
       const challenge = await request<ChallengeResponse>("/api/auth/nonce", {
         address,
         chainId,
       });
 
+      checkSiweChallenge(challenge, address, window.location.origin);
+      await assertSelectedWallet(provider, address);
       // Request a wallet signature through MetaMask.
       const signature = await signMessageAsync({
         account: address,
+        connector,
         message: challenge.message,
       });
 
+      await assertSelectedWallet(provider, address);
       // Verify the signature and establish a session.
       const result = await request<AuthenticationResponse>("/api/auth/verify", {
         signature,
       });
 
+      if (result.user.chainId !== CHAIN_ID || result.user.address.toLowerCase() !== address.toLowerCase())
+        throw new Error("Authenticated user does not match the selected network and wallet");
       setUser(result.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");

@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "../../config/network";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import type { Session } from "../checkout/checkoutApi";
@@ -229,7 +230,7 @@ export default function StaffAdmissionScreen({
         check(c);
         setPage(result);
       },
-      "Could not load assigned events. Check your signed-in staff wallet and local deployment. Pending storage must be available.",
+      "Could not load assigned events. Check your signed-in staff wallet and selected deployment. Pending storage must be available.",
     );
   }
   function choose(e: StaffAdmissionEvent) {
@@ -480,7 +481,7 @@ export default function StaffAdmissionScreen({
       "Could not release the pending reference. Keep it until the wallet has been checked.",
     );
   }
-  const enabled = address && chainId === 31337;
+  const enabled = address && chainId === CHAIN_ID;
   return (
     <main className="ptsa">
       <header className="ptsa-heading">
@@ -489,7 +490,7 @@ export default function StaffAdmissionScreen({
       </header>
       {!enabled ? (
         <p role="alert">
-          Connect the local staff wallet and sign in from{" "}
+          Connect the staff wallet on the selected network and sign in from{" "}
           <Link to="/workspace">My workspace</Link>.
         </p>
       ) : (
@@ -702,7 +703,7 @@ export default function StaffAdmissionScreen({
                       </p>
                       <p>
                         Submit a zero-value redemption transaction from the
-                        connected staff wallet. The wallet pays local test gas.
+                        connected staff wallet. The wallet pays test-network gas.
                       </p>
                       <button type="button" disabled={!!busy} onClick={submit}>
                         {verified.benefitBit ? "Submit benefit consumption" : "Submit admission redemption"}

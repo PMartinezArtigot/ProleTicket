@@ -1,3 +1,4 @@
+import { CHAIN_ID, frontendNetwork } from "../../config/network";
 import { encodeFunctionData, getAddress, parseAbi, zeroAddress } from "viem";
 import type { Address, Hex } from "viem";
 import { checkScope } from "./staffApi";
@@ -39,7 +40,7 @@ export function checkPrepared(event: StaffEvent, change: Change, p: PreparedChan
       same(p.data, data),
     "Prepared scanner permission does not match the selected event and wallet",
   );
-  return { account, to, data, value: 0n, chainId: 31337 as const };
+  return { account, to, data, value: 0n, chainId: CHAIN_ID };
 }
 type Provider = { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> };
 export async function assertConnected(raw: unknown, expected: string) {
@@ -58,7 +59,7 @@ export async function assertConnected(raw: unknown, expected: string) {
       same(accounts[0], expected) &&
       typeof id === "string" &&
       /^0x[0-9a-f]+$/i.test(id) &&
-      BigInt(id) === 31337n,
+      BigInt(id) === BigInt(CHAIN_ID),
     "Wallet or chain changed; sign in again",
   );
 }
@@ -68,7 +69,7 @@ export interface SubmissionGuard {
   hash: Hex | null;
 }
 export const guardKey = (e: StaffEvent) =>
-  "pt:staff:" + e.userId + ":" + e.address.toLowerCase() + ":" + e.managerDeploymentUuid + ":" + e.eventUuid;
+  "pt:staff:" + (frontendNetwork.testnet ? CHAIN_ID + ":" : "") + e.userId + ":" + e.address.toLowerCase() + ":" + e.managerDeploymentUuid + ":" + e.eventUuid;
 export function parseGuard(raw: string | null): SubmissionGuard | null {
   if (raw === null) return null;
   try {

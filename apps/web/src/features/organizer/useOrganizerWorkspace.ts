@@ -1,3 +1,5 @@
+import { assertSelectedWallet, selectedWalletFees } from "../../config/walletSafety";
+import { CHAIN_ID } from "../../config/network";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useAccount, useSendTransaction, usePublicClient } from "wagmi";
@@ -24,7 +26,7 @@ export function useOrganizerWorkspace(props: Props) {
   const { userId, address, chainId } = props;
   const account = useAccount();
   const { sendTransactionAsync } = useSendTransaction();
-  const publicClient = usePublicClient({ chainId: 31337 });
+  const publicClient = usePublicClient({ chainId: CHAIN_ID });
   const identity = { expectedUserId: userId, expectedWallet: address };
   const [offset, setOffset] = useState(0),
     [revision, setRevision] = useState(0),
@@ -49,7 +51,7 @@ export function useOrganizerWorkspace(props: Props) {
     mounted = useRef(false),
     live = useRef(false);
   const matching =
-    chainId === 31337 && account.isConnected && account.chainId === 31337 && same(account.address, address);
+    chainId === CHAIN_ID && account.isConnected && account.chainId === CHAIN_ID && same(account.address, address);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -99,7 +101,7 @@ export function useOrganizerWorkspace(props: Props) {
     setError("");
     setNotice("");
     try {
-      if (!live.current) throw new Error("Connect and authenticate with the same Hardhat wallet");
+      if (!live.current) throw new Error("Connect and authenticate with the same wallet on the selected network");
       await fn();
     } catch (e) {
       if (mounted.current) setError(msg(e));
@@ -213,7 +215,7 @@ export function useOrganizerWorkspace(props: Props) {
         tx.eventId !== e.id ||
         tx.targetId !== targetId ||
         tx.kind !== kind ||
-        tx.chainId !== 31337 ||
+        tx.chainId !== CHAIN_ID ||
         !same(tx.account, address) ||
         !same(tx.to, e.contract_address) ||
         tx.value !== "0" ||
@@ -221,8 +223,8 @@ export function useOrganizerWorkspace(props: Props) {
       )
         throw new Error("Prepared transaction identity mismatch");
       if (!mounted.current || !live.current) throw new Error("Wallet changed");
-      if (!publicClient || publicClient.chain?.id !== 31337)
-        throw new Error("Local blockchain client unavailable");
+      if (!publicClient || publicClient.chain?.id !== CHAIN_ID)
+        throw new Error("Selected blockchain client unavailable");
       if (!window.confirm(`Sign ${kind} for ${e.title}? Check MetaMask activity before any retry.`)) return;
       const estimatedGas = await publicClient.estimateGas({
         account: tx.account,
@@ -230,12 +232,16 @@ export function useOrganizerWorkspace(props: Props) {
         data: tx.data,
         value: 0n,
       });
-      // Round up the 20% execution allowance; do not exceed the local transaction cap.
+      // Round up the 20% execution allowance; do not exceed the transaction gas cap.
       const gasLimit = (estimatedGas * 120n + 99n) / 100n;
       if (gasLimit > 16_777_216n)
         throw new Error(
           "Estimated gas with safety margin exceeds the transaction gas cap. Reduce the seat batch size if applicable.",
         );
+      if (!account.connector) throw new Error("Connected wallet provider unavailable");
+      const provider = await account.connector.getProvider();
+      await assertSelectedWallet(provider, address);
+      const fees = await selectedWalletFees(provider, address, gasLimit);
       if (!mounted.current || !live.current) throw new Error("Wallet changed");
       if (stored(key))
         throw new Error("Previous or unavailable local submission record; investigate before retrying");
@@ -247,11 +253,13 @@ export function useOrganizerWorkspace(props: Props) {
       setStored(key, "UNKNOWN");
       const hash = await sendTransactionAsync({
         account: tx.account,
-        chainId: 31337,
+        connector: account.connector,
+        chainId: CHAIN_ID,
         to: tx.to,
         data: tx.data,
         value: 0n,
         gas: gasLimit,
+        ...fees,
       });
       if (mounted.current) setNotice(`Submitted ${kind}: ${hash}. Preserve this hash for recovery.`);
       try {
