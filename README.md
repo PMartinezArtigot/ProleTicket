@@ -1,6 +1,6 @@
 # ProleTicket
 
-ProleTicket is a research prototype for selling, reselling and checking venue tickets. Organizers can cap resale prices, and venue staff can verify that the person presenting a ticket controls the wallet that holds it.
+ProleTicket is a research prototype for selling, reselling and checking venue tickets using the Blockchain as a fundamental tool for validation of information. Organizers can list events and their tickets on Ethereum, and venue staff can verify that the person presenting a ticket controls the wallet that holds it.
 
 The project implements the same ticket lifecycle with **ERC-721** and **ERC-1155**. Each ERC-1155 ticket ID has a single unit, so a specific seat or admission right can be checked and redeemed individually.
 
